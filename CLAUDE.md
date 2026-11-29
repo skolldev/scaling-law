@@ -15,7 +15,7 @@ The sim must stay deterministic and platform-free. `packages/sim/test/purity.tes
 - No real time (`Date`, `performance`, timers), DOM, Node APIs, network or locale formatting.
 - Money is integer cents (`Cents`). Go through `addCents`/`subCents`/`mulCents` so debug builds catch overflow.
 - State is plain JSON data: no classes, `Map`, `Set`, `undefined` fields or functions in `SimState`. Iterate in a fixed order.
-- Change state only inside `Sim.step()`. Outside code sends `Command`s; the view only reads.
+- Change state only inside `Sim.step()`, or `Sim.applyCommands()` (step's first phase on its own, used while paused). Outside code sends `Command`s; the view only reads.
 - Changing the shape of `SimState`: bump `SAVE_VERSION`, add a migration in `save.ts`, and keep every file in `packages/sim/test/saves/` loading. Add a new fixture with `pnpm --filter @scaling-law/tools make-save-fixture --name <name>` at milestone ends. Never replace an existing fixture.
 - Changing `dmath` or `Prng` output changes recorded snapshots and breaks old replays. Do it on purpose only, and say so in the PR.
 

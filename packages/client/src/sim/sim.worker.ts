@@ -124,11 +124,13 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
         if (error) throw new Error(error);
         if (!sim) break;
         sim.enqueue(msg.command);
-        // Commands apply at the start of the next tick. While paused, run that
-        // one tick (5 in-game minutes) so the player sees the result at once;
-        // the sim still only changes inside step(), so replays stay exact.
+        // Commands apply at the start of the next tick. While paused, apply
+        // them now without advancing time, so the player sees the result at
+        // once. Stepping here instead skipped days: a slider sends a command
+        // for every notch it is dragged through. applyCommands() is step()'s
+        // own first phase, so replays stay exact.
         if (speed === 0) {
-          const events = sim.step();
+          const events = sim.applyCommands();
           post({ type: "frame", frame: frame() });
           if (events.length > 0) post({ type: "events", events });
         }

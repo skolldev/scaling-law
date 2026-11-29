@@ -159,16 +159,26 @@ export class Sim {
     return scheduled;
   }
 
+  /**
+   * Applies the commands due at the start of the next tick, without advancing
+   * time, and returns the events they produced. This is the first phase of
+   * step() on its own: a step() afterwards finds nothing left to apply and
+   * ends in exactly the state a plain step() would have. The worker uses it
+   * while paused, so changing a setting shows at once without time passing.
+   */
+  applyCommands(): SimEvent[] {
+    this.tickEvents = [];
+    this.applyDue(this.state.clock.tick + 1);
+    return this.tickEvents;
+  }
+
   /** Advances one tick and returns the events it produced. */
   step(): SimEvent[] {
     this.tickEvents = [];
     const s = this.state;
     const tick = s.clock.tick + 1;
 
-    while (s.pending.length > 0 && (s.pending[0] as ScheduledCommand).tick <= tick) {
-      const next = s.pending.shift() as ScheduledCommand;
-      this.apply(next.command);
-    }
+    this.applyDue(tick);
 
     const { newMonth } = advanceClock(s.clock, this.content, s.settings.minGameDaysPerMonth, this.emit);
     labTick(this.labContext(), newMonth);
@@ -183,6 +193,14 @@ export class Sim {
     const all: SimEvent[] = [];
     for (let i = 0; i < ticks; i++) all.push(...this.step());
     return all;
+  }
+
+  private applyDue(tick: number): void {
+    const s = this.state;
+    while (s.pending.length > 0 && (s.pending[0] as ScheduledCommand).tick <= tick) {
+      const next = s.pending.shift() as ScheduledCommand;
+      this.apply(next.command);
+    }
   }
 
   private readonly emit = (event: SimEvent): void => {

@@ -196,13 +196,13 @@ The first internal play-through found the loop hard to read and without goals. [
 | Area | In the slice | Out of the slice |
 |---|---|---|
 | **Building** (§6) | Construct and Furnish modes, office environment (light, temperature, noise, environment, food), Datacenter mode with racks, interconnect tiers, a power cap and air/liquid cooling | Grounds mode, substations, power contracts, security |
-| **Employees** (§7) | Researcher, ML Engineer, Infra Engineer, Data Specialist, Product. Skills, 10 traits, needs including compute access, salary, hiring | Equity, poaching, friendships, Policy/Safety and Go-to-market roles |
+| **Employees** (§7) | Researcher, ML Engineer, Infra Engineer, Data Specialist, Product. Skills, 10 traits, needs including compute access, salary, hiring. Every role earns its salary: ML Engineers get their GDD job (fewer loss spikes, faster post-training) instead of a weaker copy of research points, and Product staff get a real effect | Equity, poaching, friendships, Policy/Safety and Go-to-market roles |
 | **Teams** (§8) | Teams with leaders, assigned to research, runs, products. SRE and cleaner service staff | Research directors, HR delegation |
 | **Models** (§9) | Base and chat models, full development phases, run events tied to the real datacenter (failures from rack heat, power throttling) | Distillation, other model types |
 | **Data** (§10) | Web crawl, code, books, preference data, filtering | Synthetic and user data, data wall, lawsuits |
 | **Research** (§11) | The 20 techniques with field years 2017–2023, publish or keep secret, Historical mode | Patents, Divergent mode, open weights *(cut line: open weights can move in)* |
 | **Products** (§12) | API and chat app, price per token and subscriptions, deflation, serving capacity, the train-vs-serve slider | Marketing, launches, enterprise |
-| **Compute** (§13) | Data GPU 2, Tensor core GPU, Gen 5, Gen 6. Buy or rent | Supply queues, cloud deals, custom chips |
+| **Compute** (§13) | Data GPU 2, Tensor core GPU, Gen 5, Gen 6. Buy or rent. Chip memory caps model size (about 16 bytes per parameter for training) and the interconnect tier limits how far a cluster scales, so datacenter chips beat cheap ones where it matters. Today only speed, power and price count, which makes the Gaming GPU better than Data GPU 1 and 2 | Supply queues, cloud deals, custom chips |
 | **Market** (§14) | 3 rivals (Research purist, Product shop, Big-tech incumbent), seed to Series B funding | Takeovers, IPO, investor milestones |
 
 The 20 techniques are exactly the appendix entries from 2017 to 2023 (Transformer through Direct preference optimization). Code models and image-text models appear only as capabilities on the chat model, not as separate model types.

@@ -13,6 +13,32 @@ import { baseContent } from "./helpers.js";
 const content = baseContent();
 
 describe("Sim", () => {
+  it("applies commands while paused without time passing, and continues as if it had stepped", () => {
+    const make = () => {
+      const sim = Sim.create({ seed: "pause", content, startYear: 2017, startingCash: 5e8 });
+      sim.enqueue({ type: "buyChips", chip: "data_gpu_2", count: 10 });
+      sim.run(5);
+      return sim;
+    };
+    // A slider dragged through 40 notches while paused sends 40 commands.
+    const paused = make();
+    const tick = paused.tick;
+    for (let i = 1; i <= 40; i++) {
+      paused.enqueue({ type: "setTrainShare", share: 1 - i / 100 });
+      paused.applyCommands();
+    }
+    expect(paused.tick).toBe(tick);
+    expect(paused.state.lab.cluster.trainShare).toBeCloseTo(0.6, 9);
+    expect(paused.state.pending).toHaveLength(0);
+
+    // The same commands applied by a normal step end in the same state.
+    const stepped = make();
+    for (let i = 1; i <= 40; i++) stepped.enqueue({ type: "setTrainShare", share: 1 - i / 100 });
+    stepped.step();
+    paused.step();
+    expect(saveGame(paused.state)).toEqual(saveGame(stepped.state));
+  });
+
   it("starts with five seated staff at their desks", () => {
     const sim = Sim.create({ seed: "start", content });
     expect(sim.state.staff).toHaveLength(5);
