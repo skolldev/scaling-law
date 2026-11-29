@@ -74,6 +74,20 @@ Draw from the top, outline everything, add one or two inner details that say wha
 
 Cream panels (`#fbf8f2`) with a 2 px ink border, 10 px radius and a soft shadow over the dark map. System sans-serif (Inter where installed), bold for names and numbers, tabular figures for money and dates. Buttons are outlined; the main action in a group is filled ink.
 
+## Direction for version 1 (M2)
+
+The project owner likes version 0 and wants it to move **a bit more toward the feel of a classic top-down building-management game**, Prison Architect being the reference they named. The GDD already describes construction that way (section 6). We take the qualities that make that genre readable and build them in our own shapes, palette and characters. No assets, layouts or characters are copied from any game.
+
+Qualities to try in the M2 style pass, each tested against version 0 side by side:
+
+1. **Buildings read as built structures.** Thicker walls with a visible top, doors and windows set into them, and a plot of land around the building (grass, paths, a fence line), so the lab sits on a site instead of floating on a dark background.
+2. **Smaller people, more of them.** Characters a little smaller against the tile, so rooms look busy with a full team. They stay limbless and assembled from parts: a clear head on round shoulders.
+3. **Denser, utilitarian detail.** More small objects per room, and the infrastructure visible: cable trays between racks, pipes for liquid cooling, power lines to the panels. The datacenter should look like a machine you plumbed together.
+4. **A blueprint state.** Planned walls and objects show as outlines on a blueprint tint until they are built, which also makes Construct mode readable.
+5. **Muted ground, bright status.** Floors and ground go a little more muted, so role colours, LEDs and overlay colours carry the information.
+
+Principle 1 (flat shapes, one ink) and the ban on gradients and 3D perspective still hold. Floors may use a simple repeating pattern drawn from flat shapes.
+
 ## Not allowed
 
 - AI-generated images in shipped builds (placeholders and exploration only).

@@ -2,7 +2,7 @@
 
 A building tycoon about running an AI lab from 2011 onward: build the office and the datacenter, hire people, research techniques, train models and sell them. Design: [docs/llm-lab-gdd.md](docs/llm-lab-gdd.md). Plan: [docs/milestone-plan.md](docs/milestone-plan.md).
 
-Current milestone: **M1 Prototype**. The training-run loop is playable in a plain debug interface at `prototype.html` (start 2017, plan and train runs, research, buy chips, sell an API, race one rival). The main page is still the M0 art style test: an office and a datacenter room with generated staff.
+Current milestone: **M2 Vertical slice** ([plan](docs/m2-plan.md)). Until step 1 merges the two pages, the training-run loop is playable in a plain debug interface at `prototype.html` (start 2017, plan and train runs, research, buy chips, sell an API, race one rival). The main page is still the M0 art style test: an office and a datacenter room with generated staff.
 
 ## Quick start
 

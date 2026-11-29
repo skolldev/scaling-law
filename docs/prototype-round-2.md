@@ -14,6 +14,7 @@ The plan for a second pass on the M1 prototype, before outside playtests. It fol
 6. [Tests and checks](#6-tests-and-checks)
 7. [Exit criteria](#7-exit-criteria)
 8. [Open questions](#8-open-questions)
+9. [Results of the internal replay](#9-results-of-the-internal-replay)
 
 ---
 
@@ -206,3 +207,44 @@ Then the outside playtests use the M1 exit criteria unchanged.
 - **Start year.** Stay in 2017 with Series A as the early goal, or start in 2019 so the API is closer? This plan keeps 2017. If the first two years still feel empty in the replay, move the start.
 - **Score.** Is the value of the player's stake the right headline, or should beating the rival count for more?
 - **Post-training slot size.** Is 10% of the training share enough to feel useful without making base runs drag?
+
+## 9. Results of the internal replay
+
+The internal tester replayed 2017–2023 on the finished round (29 Nov 2026, 24 minutes of real time, 11 of them at 4×). The decision after it: **move on to M2 without outside playtests**, and carry the findings below into M2's scope (see [M1 outcome](milestone-plan.md#outcome)).
+
+### What happened
+
+| | Replay | Target (history) |
+|---|---|---|
+| Series A: Fluent text | Apr 2017 | by mid-2019 |
+| Series B: $1M in a month | Jul 2018 | by end of 2020 |
+| Series C: chat model | Nov 2019 | by end of 2022 |
+| Series D: beat the rival | Nov 2019, the same month | by end of 2023 |
+| Best quality in 2023 | 110 | frontier about 91, rival 101 |
+| API in Dec 2023 | 78% of the market, $730M a month | |
+| Funding rounds taken | none (owns 90% at the end) | |
+
+The tester put all the starting cash into researchers and researched straight to the API (*Few-shot prompting*, public in 2020). API revenue then paid for everything else, so they never took a funding round, though it was close. They only ever picked the Cheap to serve plan.
+
+### Exit criteria
+
+| Criterion | Result |
+|---|---|
+| Post-trains at least once without being told | **Met.** Every base model got a chat version. |
+| Can say why they queued their first three research items | **Partly.** The first ones were a deliberate rush to the API. After that: "I had absolutely no clue what each research would do." |
+| Picks a recipe other than the default | **Met,** but always the same one: Cheap to serve. |
+| Finishes with a score and can say what to do differently | **Met.** |
+
+The loop reads now, but it does not balance.
+
+### Findings
+
+1. **A research rush wins.** Research is cheap ($160k a year buys 8 points a month; *Generative pretraining* costs 140) and nothing makes researching years ahead of the field clock harder. A lab can pull 2018–2022 techniques into 2017–2019 and open the API with no competition. This confirms the early-runaway risk in ADR 0010.
+2. **Money never bites, so funding rounds do not matter.** Taking no round is always right, because the score is the player's stake. The tester came close to needing a round, so a small change may be enough once the rush is slowed.
+3. **Early quality leads pay too much.** With low frontier quality and cheap compute, a lead of 20 points or more charges up to 10× the going price.
+4. **Cheap to serve always wins.** The lab was limited by serving all game (demand 42.5M tokens/s against 20.8M of capacity). A quarter of the serving cost for about a point of quality is the right call, as ADR 0014 predicted.
+5. **Research is unreadable after the first few items.** 12 of the 29 techniques from 2012–2025 have no effect in the sim at all, and some are only stepping stones the tags do not mention. Capability tags ("Unlocks Code") never say what the capability earns, although Code roughly triples API appeal.
+6. **Smaller holes:** ML engineers are a weaker copy of researchers; chip memory and interconnect are ignored, so the Gaming GPU beats Data GPU 1 and 2 (both already in M2 scope). The API panel runs "quality 110take offline" together, and the Models actions column gets cramped.
+
+Fixed during the replay: paused commands skipped time, and an open Series A hid Series B.
+

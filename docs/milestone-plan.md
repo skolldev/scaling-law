@@ -2,7 +2,7 @@
 
 How Scaling Law goes from a design document to a shipped game. This plan turns section 20 of the [game design document](llm-lab-gdd.md) into milestones with scope, deliverables, exit criteria and decision deadlines.
 
-*Draft 2 · 29 Nov 2026 · updated for a TypeScript web stack and a team with no artist · every date and duration is an estimate under the assumptions in section 1, to be re-planned at the end of each milestone*
+*Draft 3 · 29 Nov 2026 · M1 closed, M2 scope updated from the prototype replay · every date and duration is an estimate under the assumptions in section 1, to be re-planned at the end of each milestone*
 
 ## Contents
 
@@ -185,6 +185,14 @@ My starting bet is option 1 plus option 2. The decision is recorded as an ADR.
 
 The first internal play-through found the loop hard to read and without goals. [Prototype round 2](prototype-round-2.md) plans the fixes: investor milestones and an end screen, post-training as its own step, outcome-first run recipes, visible research payoff, and a quality-based API economy. Outside playtests wait for it.
 
+### Outcome
+
+*Closed 29 Nov 2026, about a week before the planned start date, with the exit criteria only partly met.*
+
+- **Met:** the historical bot unlocks code in April 2021 and chat in January 2022; gate G0 is settled (ADR 0010); the internal replay of round 2 post-trained unprompted, used the plans and reached the end screen.
+- **Not met:** no outside playtests were run. The internal replay showed the loop reads, but does not balance: a research rush beats history by years, money never forces a funding round, one plan always wins, and most research has no visible effect ([replay results](prototype-round-2.md#9-results-of-the-internal-replay)).
+- **Decision (project owner):** move on to M2 instead of a third prototype round. The balance findings land in systems M2 rebuilds anyway, so they move into M2's scope, and **M2 opens with them**. The outside playtest moves to **M2 week 6**, on the merged game page and before map art production starts, so the stop-or-change question from this milestone is still asked before the expensive work. The step-by-step plan is in [M2 plan](m2-plan.md).
+
 ---
 
 ## M2 — Vertical slice
@@ -200,10 +208,10 @@ The first internal play-through found the loop hard to read and without goals. [
 | **Teams** (§8) | Teams with leaders, assigned to research, runs, products. SRE and cleaner service staff | Research directors, HR delegation |
 | **Models** (§9) | Base and chat models, full development phases, run events tied to the real datacenter (failures from rack heat, power throttling) | Distillation, other model types |
 | **Data** (§10) | Web crawl, code, books, preference data, filtering | Synthetic and user data, data wall, lawsuits |
-| **Research** (§11) | The 20 techniques with field years 2017–2023, publish or keep secret, Historical mode | Patents, Divergent mode, open weights *(cut line: open weights can move in)* |
-| **Products** (§12) | API and chat app, price per token and subscriptions, deflation, serving capacity, the train-vs-serve slider | Marketing, launches, enterprise |
+| **Research** (§11) | The 20 techniques with field years 2017–2023, publish or keep secret, Historical mode. Researching ahead of the field clock costs more the further ahead it is, so a research rush is a gamble, not a free win. Every technique has a real effect or says it has none, and payoff tags say what capabilities earn and what a technique leads to | Patents, Divergent mode, open weights *(cut line: open weights can move in)* |
+| **Products** (§12) | API and chat app, price per token and subscriptions, deflation, serving capacity, the train-vs-serve slider. Quality wins enough market that Best quality is worth its serving cost, and an early lead buys market share before it buys a higher price | Marketing, launches, enterprise |
 | **Compute** (§13) | Data GPU 2, Tensor core GPU, Gen 5, Gen 6. Buy or rent. Chip memory caps model size (about 16 bytes per parameter for training) and the interconnect tier limits how far a cluster scales, so datacenter chips beat cheap ones where it matters. Today only speed, power and price count, which makes the Gaming GPU better than Data GPU 1 and 2 | Supply queues, cloud deals, custom chips |
-| **Market** (§14) | 3 rivals (Research purist, Product shop, Big-tech incumbent), seed to Series B funding | Takeovers, IPO, investor milestones |
+| **Market** (§14) | 3 rivals (Research purist, Product shop, Big-tech incumbent), seed to Series B funding through investor milestones. Money is tight enough that Series A or B is worth taking | Takeovers, IPO |
 
 The 20 techniques are exactly the appendix entries from 2017 to 2023 (Transformer through Direct preference optimization). Code models and image-text models appear only as capabilities on the chat model, not as separate model types.
 
@@ -216,6 +224,7 @@ The 20 techniques are exactly the appendix entries from 2017 to 2023 (Transforme
 - **Store art** from a freelance illustrator: Steam capsule images, key art and logo, commissioned in month 4 so they are ready for the store page.
 - UI for the run planner, live loss curve, cluster view, train-vs-serve slider, hiring and product pages.
 - A first-hour onboarding scenario: "Transformer day" (start 2017, one idea at a time).
+- **Outside playtest of the core loop in week 6** (6+ people who play management games), with M1's exit criteria, on the merged game page with the balance fixes in. If the run loop is still not fun, the stop-or-change rule from M1 applies before map art production starts.
 - Field-clock check for the 20 slice techniques against primary sources (gate G1, slice part).
 - macOS and Linux builds in CI.
 - Performance baseline: 60 FPS at 4× speed with 80 staff and 200 racks on the minimum-spec machine.
@@ -375,7 +384,7 @@ My current leaning on G3 is "both": the race to automated research as the engine
 
 | Risk | Likelihood | Impact | Mitigation | Owner milestone |
 |---|---|---|---|---|
-| Core run loop is not fun without the building game | Medium | Very high | M1 prototype with stop/change criteria before any art | M1 |
+| Core run loop is not fun without the building game | Medium | Very high | M1 prototype, then an outside playtest in M2 week 6 with M1's stop/change criteria, before map art production | M1, M2 |
 | Loss compression makes capability balance fragile | High | High | Gate G0, quality score, historical bot in CI | M1 |
 | Too technical for players outside AI | High | High | Plain names, tooltips, knowledge-gated UI, onboarding scenarios, cold-start tests in M4 | M2–M4 |
 | Late-game snowballing | Medium | High | Deflation, salaries, power limits, regulation; snowball band checked by bots | M3 |
