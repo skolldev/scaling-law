@@ -1,0 +1,21 @@
+{
+  "name": "@scaling-law/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless runner, data validator, field-clock checker and determinism check.",
+  "scripts": {
+    "validate-data": "tsx src/validate-data.ts",
+    "field-clock": "tsx src/field-clock.ts",
+    "determinism": "tsx src/determinism.ts",
+    "headless": "tsx src/headless.ts",
+    "make-save-fixture": "tsx src/make-save-fixture.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@scaling-law/sim": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.6"
+  }
+}

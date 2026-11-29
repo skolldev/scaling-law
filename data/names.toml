@@ -1,0 +1,20 @@
+# Name parts for generated staff. Fictional combinations only; mods can add
+# more lists, which are merged with these.
+
+[names]
+first = [
+  "Ada", "Amara", "Anders", "Aiko", "Bea", "Bilal", "Carmen", "Chidi",
+  "Dana", "Dmitri", "Elif", "Emeka", "Farah", "Felix", "Grace", "Hana",
+  "Hugo", "Ines", "Ivan", "Jae", "Jonas", "Kavya", "Kofi", "Lena",
+  "Leo", "Mai", "Marco", "Mira", "Nadia", "Noor", "Omar", "Oskar",
+  "Priya", "Quinn", "Rafael", "Rosa", "Sami", "Sofia", "Tariq", "Tess",
+  "Uma", "Viktor", "Wen", "Xavier", "Yara", "Yusuf", "Zara", "Zhen",
+]
+last = [
+  "Abara", "Bauer", "Castillo", "Chen", "Costa", "Dahl", "Diallo", "Eriksen",
+  "Farouk", "Fischer", "Garcia", "Haddad", "Hoang", "Ibsen", "Iyer", "Jensen",
+  "Kato", "Kowalski", "Laurent", "Lindqvist", "Mbeki", "Moreau", "Nakamura", "Novak",
+  "Okafor", "Olsen", "Park", "Petrov", "Quispe", "Rahman", "Rossi", "Santos",
+  "Schmidt", "Silva", "Tanaka", "Torres", "Ueda", "Varga", "Vega", "Weber",
+  "Wright", "Xu", "Yamada", "Yilmaz", "Zhang", "Zielinski",
+]

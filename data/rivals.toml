@@ -1,0 +1,51 @@
+# Rival archetypes (GDD section 14). Rivals are fictional labs drawn from
+# these and randomized each run. Weights steer how the AI spends: 0 to 1.
+
+[[rival]]
+id = "big_tech"
+name = "Big-tech incumbent"
+description = "Huge compute and data, slow to ship, enters the market late but hard"
+start_year = 2011
+weights = { compute = 0.9, research = 0.6, product = 0.5, openness = 0.3 }
+
+[[rival]]
+id = "research_purist"
+name = "Research purist"
+description = "Publishes everything, wins awards, weak at products"
+start_year = 2011
+weights = { compute = 0.5, research = 1.0, product = 0.2, openness = 0.9 }
+
+[[rival]]
+id = "product_shop"
+name = "Product shop"
+description = "Ships fast on rented compute, often on other labs' models"
+start_year = 2016
+weights = { compute = 0.3, research = 0.3, product = 1.0, openness = 0.3 }
+
+[[rival]]
+id = "open_weights_collective"
+name = "Open-weights collective"
+description = "Releases strong free models, pushes prices down"
+start_year = 2021
+weights = { compute = 0.5, research = 0.6, product = 0.3, openness = 1.0 }
+
+[[rival]]
+id = "fast_follower"
+name = "Fast follower"
+description = "Distills from leaders, sells cheap"
+start_year = 2022
+weights = { compute = 0.3, research = 0.3, product = 0.8, openness = 0.5 }
+
+[[rival]]
+id = "chip_giant"
+name = "Chip giant"
+description = "Sells chips to everyone, sometimes trains models itself"
+start_year = 2011
+weights = { compute = 1.0, research = 0.4, product = 0.3, openness = 0.6 }
+
+[[rival]]
+id = "national_lab"
+name = "National lab"
+description = "Appears in the regulation era, funded by governments"
+start_year = 2026
+weights = { compute = 0.8, research = 0.7, product = 0.1, openness = 0.2 }

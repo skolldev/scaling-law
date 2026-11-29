@@ -1,0 +1,31 @@
+{
+  "name": "scaling-law",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.26.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "pnpm typecheck && pnpm validate-data && pnpm test && pnpm build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate-data": "pnpm --filter @scaling-law/tools validate-data",
+    "field-clock": "pnpm --filter @scaling-law/tools field-clock",
+    "determinism": "pnpm --filter @scaling-law/tools determinism",
+    "headless": "pnpm --filter @scaling-law/tools headless",
+    "dev": "pnpm --filter @scaling-law/client dev",
+    "build": "pnpm --filter @scaling-law/client build",
+    "desktop:dev": "pnpm --filter @scaling-law/desktop dev",
+    "desktop:start": "pnpm build && pnpm --filter @scaling-law/desktop start",
+    "desktop:dist": "pnpm build && pnpm --filter @scaling-law/desktop dist",
+    "e2e": "pnpm build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^22.18.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

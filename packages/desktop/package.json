@@ -1,0 +1,20 @@
+{
+  "name": "@scaling-law/desktop",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Scaling Law desktop shell (Electron).",
+  "author": "Scaling Law team",
+  "type": "commonjs",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-renderer.mjs",
+    "start": "pnpm build && electron .",
+    "dev": "tsc -p tsconfig.json && electron . --dev",
+    "dist": "pnpm build && electron-builder --publish never",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "electron": "^38.2.2",
+    "electron-builder": "^26.0.12"
+  }
+}

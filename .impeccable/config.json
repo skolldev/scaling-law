@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "packages/client/determinism.html"
+        ],
+        "createdAt": "2026-11-29T12:11:35.273Z",
+        "reason": "Claude: internal CI/dev test page; cream is the game's own paper colour from docs/style-guide.md, not a reflex default"
+      }
+    ]
+  }
+}

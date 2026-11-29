@@ -1,0 +1,20 @@
+appId: dev.scalinglaw.game
+productName: Scaling Law
+directories:
+  output: release
+files:
+  - dist/**
+  - renderer/**
+  - package.json
+asar: true
+win:
+  target:
+    - zip
+mac:
+  target:
+    - zip
+  category: public.app-category.simulation-games
+linux:
+  target:
+    - tar.gz
+  category: Game

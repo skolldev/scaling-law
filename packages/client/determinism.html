@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Determinism check · Scaling Law</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 32px; color: #2b2f3a; background: #f6f2ea; }
+      pre { background: #fff; border: 1px solid #ddd3c2; border-radius: 8px; padding: 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Determinism check</h1>
+    <p>Runs the fixed scenario from <code>@scaling-law/sim</code> in this browser. The fingerprints must match
+      <code>pnpm determinism</code> in Node.</p>
+    <pre id="report">Running…</pre>
+    <script type="module" src="./src/determinism-page.ts"></script>
+  </body>
+</html>

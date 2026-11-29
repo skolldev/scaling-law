@@ -1,0 +1,358 @@
+# Techniques: the field clock (GDD section 11 and appendix).
+#
+# field_year is the year a technique goes public at the latest in Historical
+# mode. Names must match the appendix of docs/llm-lab-gdd.md, which
+# `pnpm field-clock` checks. research_cost and compute_multiplier are
+# placeholders until balancing in M1/M2. Years are not yet verified against
+# primary sources (gate G1).
+
+[[technique]]
+id = "statistical_lm"
+name = "Statistical language models"
+field = "architecture"
+field_year = 1990
+research_cost = 20
+specialization = "pretraining"
+unlocks = "Classic NLP systems, statistical translation"
+
+[[technique]]
+id = "lstm"
+name = "Long short-term memory"
+field = "architecture"
+field_year = 1997
+research_cost = 30
+prerequisites = ["statistical_lm"]
+specialization = "pretraining"
+unlocks = "Better sequence models (weak until GPUs)"
+
+[[technique]]
+id = "neural_lm"
+name = "Neural language models"
+field = "architecture"
+field_year = 2003
+research_cost = 40
+prerequisites = ["statistical_lm"]
+specialization = "pretraining"
+unlocks = "Research only, too slow to train"
+
+[[technique]]
+id = "gpu_computing"
+name = "GPU computing"
+field = "systems"
+field_year = 2007
+research_cost = 40
+specialization = "systems"
+unlocks = "GPU racks become useful for training"
+
+[[technique]]
+id = "deep_gpu_networks"
+name = "Deep networks on GPUs"
+field = "architecture"
+field_year = 2012
+research_cost = 60
+prerequisites = ["gpu_computing", "neural_lm"]
+specialization = "pretraining"
+unlocks = "Neural models beat statistical ones"
+compute_multiplier = 1.5
+
+[[technique]]
+id = "word_embeddings"
+name = "Word embeddings"
+field = "architecture"
+field_year = 2013
+research_cost = 60
+prerequisites = ["deep_gpu_networks"]
+specialization = "pretraining"
+unlocks = "Embedding models, better search"
+
+[[technique]]
+id = "seq2seq_attention"
+name = "Sequence to sequence + attention"
+field = "architecture"
+field_year = 2014
+research_cost = 80
+prerequisites = ["lstm", "word_embeddings"]
+specialization = "pretraining"
+unlocks = "Neural translation"
+
+[[technique]]
+id = "production_nmt"
+name = "Production neural translation"
+field = "inference"
+field_year = 2016
+research_cost = 80
+prerequisites = ["seq2seq_attention"]
+specialization = "inference"
+unlocks = "Translation products at scale"
+
+[[technique]]
+id = "transformer"
+name = "Transformer"
+field = "architecture"
+field_year = 2017
+research_cost = 120
+prerequisites = ["seq2seq_attention"]
+specialization = "pretraining"
+unlocks = "Fast parallel training. Base models become possible."
+compute_multiplier = 2.0
+
+[[technique]]
+id = "human_preferences"
+name = "Learning from human preferences"
+field = "post_training"
+field_year = 2017
+research_cost = 100
+specialization = "post_training"
+unlocks = "Research base for RLHF"
+
+[[technique]]
+id = "mixture_of_experts"
+name = "Mixture of experts"
+field = "architecture"
+field_year = 2017
+research_cost = 120
+prerequisites = ["deep_gpu_networks"]
+specialization = "pretraining"
+unlocks = "Effective N grows faster than compute"
+compute_multiplier = 1.3
+
+[[technique]]
+id = "generative_pretraining"
+name = "Generative pretraining"
+field = "architecture"
+field_year = 2018
+research_cost = 140
+prerequisites = ["transformer"]
+specialization = "pretraining"
+unlocks = "Base language models"
+
+[[technique]]
+id = "staged_release"
+name = "Staged release"
+field = "safety"
+field_year = 2019
+research_cost = 60
+prerequisites = ["generative_pretraining"]
+specialization = "evals"
+unlocks = "Release option: staged"
+
+[[technique]]
+id = "scaling_laws"
+name = "Scaling laws"
+field = "optimization"
+field_year = 2020
+research_cost = 160
+prerequisites = ["generative_pretraining"]
+specialization = "pretraining"
+unlocks = "The run planner shows the loss curve"
+
+[[technique]]
+id = "few_shot_prompting"
+name = "Few-shot prompting at scale"
+field = "inference"
+field_year = 2020
+research_cost = 160
+prerequisites = ["generative_pretraining"]
+specialization = "evals"
+unlocks = "API product"
+
+[[technique]]
+id = "retrieval_augmentation"
+name = "Retrieval augmentation"
+field = "inference"
+field_year = 2020
+research_cost = 120
+prerequisites = ["word_embeddings", "generative_pretraining"]
+specialization = "inference"
+unlocks = "Embedding plus retrieval in products"
+
+[[technique]]
+id = "code_models"
+name = "Code models"
+field = "data"
+field_year = 2021
+research_cost = 180
+prerequisites = ["few_shot_prompting"]
+specialization = "data"
+unlocks = "Code model, coding assistant"
+
+[[technique]]
+id = "low_rank_finetuning"
+name = "Low-rank fine-tuning"
+field = "optimization"
+field_year = 2021
+research_cost = 120
+prerequisites = ["generative_pretraining"]
+specialization = "post_training"
+unlocks = "Cheap fine-tunes, open-weights ecosystem grows"
+
+[[technique]]
+id = "image_text_models"
+name = "Image-text models"
+field = "architecture"
+field_year = 2021
+research_cost = 180
+prerequisites = ["transformer"]
+specialization = "multimodal"
+unlocks = "Multimodal input"
+
+[[technique]]
+id = "chain_of_thought"
+name = "Chain-of-thought prompting"
+field = "inference"
+field_year = 2022
+research_cost = 140
+prerequisites = ["few_shot_prompting"]
+specialization = "evals"
+unlocks = "Small reasoning bonus"
+
+[[technique]]
+id = "compute_optimal_scaling"
+name = "Compute-optimal scaling"
+field = "optimization"
+field_year = 2022
+research_cost = 200
+prerequisites = ["scaling_laws"]
+specialization = "pretraining"
+unlocks = "Planner suggests the best N and D"
+
+[[technique]]
+id = "instruction_tuning_rlhf"
+name = "Instruction tuning + RLHF"
+field = "post_training"
+field_year = 2022
+research_cost = 220
+prerequisites = ["human_preferences", "generative_pretraining"]
+specialization = "post_training"
+unlocks = "Instruction following, chat"
+
+[[technique]]
+id = "efficient_attention"
+name = "Efficient attention kernels"
+field = "systems"
+field_year = 2022
+research_cost = 160
+prerequisites = ["transformer"]
+specialization = "systems"
+unlocks = "Long context gets cheaper"
+compute_multiplier = 1.2
+
+[[technique]]
+id = "chat_assistant"
+name = "Chat assistant"
+field = "post_training"
+field_year = 2022
+research_cost = 200
+prerequisites = ["instruction_tuning_rlhf"]
+specialization = "post_training"
+unlocks = "Chat app product, consumer market opens"
+
+[[technique]]
+id = "ai_feedback"
+name = "AI feedback training"
+field = "safety"
+field_year = 2022
+research_cost = 180
+prerequisites = ["instruction_tuning_rlhf"]
+specialization = "post_training"
+unlocks = "Cheaper preference data, safety bonus"
+
+[[technique]]
+id = "open_weights_base"
+name = "Open-weights base models"
+field = "systems"
+field_year = 2023
+research_cost = 120
+prerequisites = ["generative_pretraining"]
+specialization = "pretraining"
+unlocks = "Open-weights rivals become strong"
+
+[[technique]]
+id = "function_calling"
+name = "Function calling"
+field = "post_training"
+field_year = 2023
+research_cost = 180
+prerequisites = ["instruction_tuning_rlhf"]
+specialization = "post_training"
+unlocks = "Tool use"
+
+[[technique]]
+id = "direct_preference_optimization"
+name = "Direct preference optimization"
+field = "post_training"
+field_year = 2023
+research_cost = 160
+prerequisites = ["instruction_tuning_rlhf"]
+specialization = "post_training"
+unlocks = "Cheaper post-training"
+
+[[technique]]
+id = "million_token_context"
+name = "Million-token context"
+field = "architecture"
+field_year = 2024
+research_cost = 240
+prerequisites = ["efficient_attention"]
+specialization = "systems"
+unlocks = "Long-context capability"
+
+[[technique]]
+id = "native_multimodal"
+name = "Native multimodal"
+field = "architecture"
+field_year = 2024
+research_cost = 260
+prerequisites = ["image_text_models"]
+specialization = "multimodal"
+unlocks = "Audio and image output"
+
+[[technique]]
+id = "reasoning_rl"
+name = "Reasoning RL"
+field = "post_training"
+field_year = 2024
+research_cost = 300
+prerequisites = ["chain_of_thought", "instruction_tuning_rlhf"]
+specialization = "post_training"
+unlocks = "Reasoning model type. Serving cost per request jumps."
+
+[[technique]]
+id = "computer_use"
+name = "Computer use"
+field = "post_training"
+field_year = 2024
+research_cost = 280
+prerequisites = ["function_calling", "image_text_models"]
+specialization = "multimodal"
+unlocks = "Agent model type"
+
+[[technique]]
+id = "tool_protocols"
+name = "Tool protocols"
+field = "systems"
+field_year = 2024
+research_cost = 160
+prerequisites = ["function_calling"]
+specialization = "systems"
+unlocks = "Agents connect to products more easily"
+
+[[technique]]
+id = "cheap_open_reasoning"
+name = "Cheap open reasoning"
+field = "optimization"
+field_year = 2025
+research_cost = 260
+prerequisites = ["reasoning_rl", "open_weights_base"]
+specialization = "post_training"
+unlocks = "Prices drop, open-weights reasoning rivals"
+
+[[technique]]
+id = "coding_agents"
+name = "Coding agents"
+field = "post_training"
+field_year = 2025
+research_cost = 300
+prerequisites = ["code_models", "tool_protocols", "reasoning_rl"]
+specialization = "post_training"
+unlocks = "Coding agent digital worker"

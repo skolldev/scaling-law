@@ -1,0 +1,53 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { loadGame, readSaveVersion, SAVE_VERSION, saveGame, SaveError, Sim } from "../src/index.js";
+import { baseContent } from "./helpers.js";
+
+const content = baseContent();
+const savesDir = resolve(dirname(fileURLToPath(import.meta.url)), "saves");
+
+describe("save format", () => {
+  it("round-trips the state exactly", () => {
+    const sim = Sim.create({ seed: "roundtrip", content });
+    sim.enqueue({ type: "hire", role: "product" }, 50);
+    sim.run(500);
+    const bytes = saveGame(sim.state);
+    expect(readSaveVersion(bytes)).toBe(SAVE_VERSION);
+    expect(loadGame(bytes)).toEqual(sim.state);
+    expect(Buffer.from(saveGame(loadGame(bytes))).equals(Buffer.from(bytes))).toBe(true);
+  });
+
+  it("is compressed", () => {
+    const sim = Sim.create({ seed: "size", content });
+    const json = JSON.stringify(sim.state).length;
+    expect(saveGame(sim.state).length).toBeLessThan(json / 2);
+  });
+
+  it("rejects files that are not saves, damaged saves and newer versions", () => {
+    expect(() => loadGame(new TextEncoder().encode("hello world"))).toThrow(SaveError);
+    const bytes = saveGame(Sim.create({ seed: "x", content }).state);
+    const damaged = bytes.slice(0, 40);
+    expect(() => loadGame(damaged)).toThrow(/damaged/);
+    const newer = bytes.slice();
+    newer[4] = 0xff;
+    expect(() => loadGame(newer)).toThrow(/newer/);
+  });
+});
+
+describe("save library", () => {
+  const files = readdirSync(savesDir).filter((f) => f.endsWith(".slsave"));
+
+  it("is not empty", () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+
+  it.each(files)("%s loads and keeps running", (file) => {
+    const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, file))));
+    const sim = new Sim(state, content);
+    const tick = sim.tick;
+    sim.run(1000);
+    expect(sim.tick).toBe(tick + 1000);
+  });
+});

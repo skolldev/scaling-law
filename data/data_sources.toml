@@ -1,0 +1,69 @@
+# Data sources (GDD section 10). Token counts, quality, prices and risk are
+# placeholders for balancing.
+
+[[data_source]]
+id = "web_crawl"
+name = "Public web crawl"
+tokens = 1.0e13
+quality = 0.35
+cost_per_million_tokens = 0.01
+legal_risk = 0.4
+
+[[data_source]]
+id = "code"
+name = "Code repositories"
+tokens = 1.0e12
+quality = 0.8
+cost_per_million_tokens = 0.02
+legal_risk = 0.3
+
+[[data_source]]
+id = "books_papers"
+name = "Books and papers"
+tokens = 5.0e11
+quality = 0.9
+cost_per_million_tokens = 2.0
+legal_risk = 0.6
+
+[[data_source]]
+id = "licensed_media"
+name = "Licensed media and forums"
+tokens = 8.0e11
+quality = 0.7
+cost_per_million_tokens = 5.0
+legal_risk = 0.1
+
+[[data_source]]
+id = "human_labeled"
+name = "Human-labeled data"
+tokens = 1.0e9
+quality = 0.98
+cost_per_million_tokens = 2000.0
+legal_risk = 0.1
+
+[[data_source]]
+id = "preference"
+name = "Preference data"
+tokens = 5.0e8
+quality = 0.95
+cost_per_million_tokens = 4000.0
+legal_risk = 0.1
+unlock_technique = "human_preferences"
+
+[[data_source]]
+id = "synthetic"
+name = "Synthetic data"
+tokens = 1.0e15
+quality = 0.5
+cost_per_million_tokens = 0.0
+legal_risk = 0.0
+unlock_technique = "instruction_tuning_rlhf"
+
+[[data_source]]
+id = "user_data"
+name = "User data"
+tokens = 1.0e10
+quality = 0.6
+cost_per_million_tokens = 0.0
+legal_risk = 0.5
+unlock_technique = "chat_assistant"

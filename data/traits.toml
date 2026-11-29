@@ -1,0 +1,140 @@
+# Personality traits (GDD section 7). Every person has exactly two. The names
+# are affectionate jokes about the field (tone review: GDD section 15).
+# clashes_with lists traits that get along badly; the generator never pairs
+# them in one person.
+
+[[trait]]
+id = "pager_hero"
+name = "Pager Hero"
+kind = "positive"
+description = "Fixes failures at night with no mood penalty."
+
+[[trait]]
+id = "rubber_duck"
+name = "Rubber Duck"
+kind = "positive"
+description = "Raises teammates' effectiveness."
+
+[[trait]]
+id = "first_principles"
+name = "First Principles"
+kind = "positive"
+description = "Bigger research breakthroughs."
+clashes_with = ["paper_mill"]
+
+[[trait]]
+id = "clean_code"
+name = "Clean Code"
+kind = "positive"
+description = "Fewer run bugs."
+clashes_with = ["yak_shaver"]
+
+[[trait]]
+id = "polyglot"
+name = "Polyglot"
+kind = "positive"
+description = "Works well across two specializations."
+
+[[trait]]
+id = "low_ego"
+name = "Low Ego"
+kind = "positive"
+description = "Gets along with everyone."
+clashes_with = ["founder_mode"]
+
+[[trait]]
+id = "ten_x"
+name = "Ten-X"
+kind = "positive"
+description = "Fast, but expects a high salary."
+
+[[trait]]
+id = "nerd_sniped"
+name = "Nerd-Sniped"
+kind = "negative"
+description = "Drifts onto interesting side problems."
+
+[[trait]]
+id = "loose_lips"
+name = "Loose Lips"
+kind = "negative"
+description = "Leaks secrets when they leave or post online."
+
+[[trait]]
+id = "benchmark_gamer"
+name = "Benchmark Gamer"
+kind = "negative"
+description = "Scores look better than real ability."
+clashes_with = ["first_principles"]
+
+[[trait]]
+id = "gpu_hoarder"
+name = "GPU Hoarder"
+kind = "negative"
+description = "Holds back compute for their own experiments."
+clashes_with = ["low_ego"]
+
+[[trait]]
+id = "bikeshedder"
+name = "Bikeshedder"
+kind = "negative"
+description = "Slows design reviews."
+clashes_with = ["meeting_magnet"]
+
+[[trait]]
+id = "yak_shaver"
+name = "Yak Shaver"
+kind = "negative"
+description = "Rebuilds the tools before using them."
+
+[[trait]]
+id = "meeting_magnet"
+name = "Meeting Magnet"
+kind = "negative"
+description = "Fills the calendar with meetings."
+clashes_with = ["grad_student_hours"]
+
+[[trait]]
+id = "doomer"
+name = "Doomer"
+kind = "neutral"
+description = "Safety work goes faster; aggressive release plans upset them."
+clashes_with = ["scaling_pilled"]
+
+[[trait]]
+id = "scaling_pilled"
+name = "Scaling-Pilled"
+kind = "neutral"
+description = "Pushes bigger runs, raises risk."
+
+[[trait]]
+id = "paper_mill"
+name = "Paper Mill"
+kind = "neutral"
+description = "Publishes a lot, which brings reputation but leaks secrets."
+
+[[trait]]
+id = "ex_big_tech"
+name = "Ex-Big Tech"
+kind = "neutral"
+description = "Good at process, expensive."
+clashes_with = ["founder_mode"]
+
+[[trait]]
+id = "grad_student_hours"
+name = "Grad-Student Hours"
+kind = "neutral"
+description = "Works nights, hates morning meetings."
+
+[[trait]]
+id = "founder_mode"
+name = "Founder Mode"
+kind = "neutral"
+description = "High output, low patience."
+
+[[trait]]
+id = "poster"
+name = "Poster"
+kind = "neutral"
+description = "Raises hype online, but also leak risk."
+clashes_with = ["loose_lips"]

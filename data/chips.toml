@@ -1,0 +1,87 @@
+# Chip generations (GDD section 13). Fictional names; years follow the real
+# pace of datacenter accelerators. Each generation is roughly 2.5x faster for
+# a similar power draw. All numbers are placeholders for balancing.
+
+[[chip]]
+id = "gaming_gpu"
+name = "Gaming GPU"
+year = 2011
+tflops = 1.5
+memory_gb = 3
+watts = 250
+price = 500
+interconnect = "pcie"
+cooling = "air"
+notes = "Cheap, low memory, consumer cooling"
+
+[[chip]]
+id = "data_gpu_1"
+name = "Data GPU 1"
+year = 2014
+tflops = 5
+memory_gb = 12
+watts = 250
+price = 5000
+interconnect = "pcie"
+cooling = "air"
+notes = "First chips made for training"
+
+[[chip]]
+id = "data_gpu_2"
+name = "Data GPU 2"
+year = 2016
+tflops = 12
+memory_gb = 16
+watts = 300
+price = 9000
+interconnect = "fast_link"
+cooling = "air"
+notes = "Fast interconnect between chips"
+
+[[chip]]
+id = "tensor_core_gpu"
+name = "Tensor core GPU"
+year = 2018
+tflops = 60
+memory_gb = 32
+watts = 300
+price = 10000
+interconnect = "fast_link"
+cooling = "air"
+notes = "Big jump for training"
+
+[[chip]]
+id = "gen5"
+name = "Gen 5"
+year = 2020
+tflops = 150
+memory_gb = 40
+watts = 400
+price = 15000
+interconnect = "fast_link"
+cooling = "liquid"
+notes = "Needs liquid cooling at full density"
+
+[[chip]]
+id = "gen6"
+name = "Gen 6"
+year = 2022
+tflops = 400
+memory_gb = 80
+watts = 700
+price = 30000
+interconnect = "fast_link"
+cooling = "liquid"
+notes = "The chip everyone wants during the chat boom"
+
+[[chip]]
+id = "gen7"
+name = "Gen 7"
+year = 2024
+tflops = 1000
+memory_gb = 192
+watts = 1000
+price = 40000
+interconnect = "rack_scale"
+cooling = "liquid"
+notes = "Rack-scale systems, very high power per rack"

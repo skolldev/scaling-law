@@ -1,0 +1,25 @@
+# Eras and the time scale (GDD section 5). History speeds up, so game time
+# slows down: game_days_per_month is how many in-game staff days one calendar
+# month lasts. A day is 288 ticks, so values must give whole ticks per month.
+# Players can stretch any era further, up to 4 days per month.
+
+[[era]]
+id = "prologue"
+name = "Statistical NLP"
+start_year = 1990
+end_year = 2011
+game_days_per_month = 0.3333333333333333  # one day is a quarter
+
+[[era]]
+id = "neural"
+name = "Neural and early transformer years"
+start_year = 2012
+end_year = 2019
+game_days_per_month = 0.5  # one day is two months
+
+[[era]]
+id = "scaling"
+name = "Scaling era"
+start_year = 2020
+end_year = 2100
+game_days_per_month = 1.0  # one day is one month
