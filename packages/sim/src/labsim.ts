@@ -12,7 +12,8 @@ import {
   removeChips,
   TRAINING_UTILIZATION,
 } from "./cluster.js";
-import { accrueRevenue, closeMonth, FUNDING_EQUITY, spend, valuation } from "./finance.js";
+import { accrueRevenue, closeMonth, spend } from "./finance.js";
+import { goalsTick, keepPlaying, raiseFunding } from "./goals.js";
 import { labKnows, monthIndex, RUN_SLOTS, runIn, setRunIn, slotFor } from "./lab.js";
 import {
   createRun,
@@ -79,7 +80,8 @@ export type LabCommand = Extract<
       | "extendRun"
       | "deployModel"
       | "setApiPrice"
-      | "raiseFunding";
+      | "raiseFunding"
+      | "keepPlaying";
   }
 >;
 
@@ -98,6 +100,7 @@ const LAB_COMMANDS: readonly string[] = [
   "deployModel",
   "setApiPrice",
   "raiseFunding",
+  "keepPlaying",
 ];
 
 /** Fractional calendar month index of the current tick. */
@@ -207,16 +210,10 @@ export function applyLabCommand(ctx: LabContext, command: LabCommand): string | 
     case "setApiPrice":
       lab.api.priceCentsPerBillion = command.priceCentsPerBillion;
       return null;
-    case "raiseFunding": {
-      if (lab.finance.fundingRaised) return "the lab has already raised its round";
-      const worth = valuation(content, lab, s.clock.year, s.clock.month);
-      const cents = mulCents(worth, FUNDING_EQUITY);
-      s.cash = addCents(s.cash, cents);
-      lab.finance.fundingRaised = true;
-      lab.finance.equitySold = FUNDING_EQUITY;
-      ctx.emit({ type: "fundingRaised", cents, valuation: worth });
-      return null;
-    }
+    case "raiseFunding":
+      return raiseFunding(s, ctx.emit);
+    case "keepPlaying":
+      return keepPlaying(s);
   }
 }
 
@@ -256,6 +253,7 @@ export function labTick(ctx: LabContext, newMonth: boolean): void {
     if (!s.rival && s.settings.rivals) s.rival = createRival(content, ctx.rng, s.clock.year, s.clock.month);
     if (s.rival) rivalMonth(content, s.field, s.rival, ctx.rng, s.clock.year, s.clock.month, ctx.emit);
   }
+  goalsTick(content, s, Math.floor(currentMonth(ctx)), newMonth, ctx.emit);
 }
 
 
@@ -289,6 +287,7 @@ function marketTick(ctx: LabContext, peakFlops: number, tpm: number): void {
     : null;
   const [labShare = 0, rivalShare = 0] = marketShares([ours, rivalOffer(ctx)]);
   if (s.rival) s.rival.share = rivalShare;
+  api.share = labShare;
   const demand = apiMarketTokens(year) * labShare;
   const capacity = model ? servingCapacity(peakFlops * (1 - s.lab.cluster.trainShare), model.params) : 0;
   const served = updateApiUsers(api, demand, capacity, tpm);

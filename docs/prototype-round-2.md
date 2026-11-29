@@ -63,6 +63,12 @@ The single funding round becomes a chain of rounds. Each round is offered when t
 
 A **Keep playing** button continues as a sandbox to December 2027, then the game stops. The economy changes in 3.5 must hold up to 2027.
 
+*Done in step 3: see [ADR 0013](adr/0013-investor-milestones.md). Changes from this plan:*
+- *Each round sells a fixed share of the lab (Seed 10%, A 20%, B 15%, C 10%, D 10%) for that share of the valuation, so amounts follow the frontier rather than fixed sums. A late round pays half for the same share.*
+- *A round is an offer the player takes in the Goals panel, not automatic cash. Its terms are fixed when it is offered, and leaving it keeps the stake whole.*
+- *Series D compares the best model with the rival's latest release, or with frontier quality when there is no rival.*
+- *The historical bot still gets a cash grant when it cannot pay for frontier compute, now much smaller.*
+
 ### 3.2 Post-training becomes its own step
 
 Matches GDD section 09: a chat model is a base model plus instruction tuning and preference training.

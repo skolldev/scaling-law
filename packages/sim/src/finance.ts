@@ -23,8 +23,6 @@ export function accrueRevenue(lab: LabState, cents: number): void {
   lab.finance.accruedCents += cents;
 }
 
-/** The prototype's one funding round sells this share of the lab. */
-export const FUNDING_EQUITY = 0.2;
 /**
  * Valuation inputs, dollars. Placeholders. A lab at the frontier is worth
  * `base` times 10 for every `qualityPerTenfold` points of frontier quality,
@@ -90,6 +88,7 @@ export function closeMonth(s: SimState, content: Content, emit: (e: SimEvent) =>
   f.month.salaries = salaries;
   f.month.compute = compute;
   f.month.revenue = revenue;
+  f.revenueTotal = addCents(f.revenueTotal, revenue);
   f.lastMonth = f.month;
   f.month = emptyLedger();
 

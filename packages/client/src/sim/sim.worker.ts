@@ -62,6 +62,7 @@ function frame(): Frame {
     field: s.field,
     lab: s.lab,
     rival: s.rival,
+    end: s.end,
   };
 }
 
@@ -82,7 +83,14 @@ function loop(): void {
     carry -= Math.floor(carry);
     if (n > 0) {
       const events: SimEvent[] = [];
-      for (let i = 0; i < n; i++) events.push(...sim.step());
+      for (let i = 0; i < n; i++) {
+        events.push(...sim.step());
+        // The game is over: stop time on the tick it ended.
+        if (sim.state.end.over) {
+          speed = 0;
+          break;
+        }
+      }
       post({ type: "frame", frame: frame() });
       if (events.length > 0) post({ type: "events", events });
     }
@@ -107,7 +115,8 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
         break;
       }
       case "speed":
-        speed = msg.speed;
+        // Time stays stopped after the game ends, until "Keep playing".
+        speed = sim?.state.end.over ? 0 : msg.speed;
         if (sim) post({ type: "frame", frame: frame() });
         break;
       case "command": {

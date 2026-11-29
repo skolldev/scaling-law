@@ -8,7 +8,8 @@ import { addCents, checkCents, dollars, type Cents } from "./money.js";
 import { Prng, seedPrng, type PrngState } from "./prng.js";
 import type { Role } from "./roles.js";
 import { createStaff, updateStaff, type Staff } from "./staff.js";
-import { createLab, type FieldState, type LabState, type RivalState } from "./lab.js";
+import { createLab, monthIndex, type FieldState, type LabState, type RivalState } from "./lab.js";
+import { GAME_END_YEAR, SEED_EQUITY } from "./goals.js";
 import { advanceFieldClock } from "./research.js";
 import { createRival } from "./rival.js";
 import { applyLabCommand, isLabCommand, labTick, type LabContext } from "./labsim.js";
@@ -38,6 +39,8 @@ export interface SimState {
   field: FieldState;
   /** The player's lab: research, cluster, runs, models, products, finance. */
   lab: LabState;
+  /** When the game ends (a month index: it ends as that month starts) and whether it has. */
+  end: { month: number; over: boolean };
   /** The prototype's one rival lab, or null before it appears. */
   rival: RivalState | null;
   /** Commands scheduled for future ticks, in (tick, seq) order. */
@@ -58,6 +61,8 @@ export interface CreateSimOptions {
   rival?: boolean;
   /** Rival archetype id. Defaults to a random one available in the start year. */
   rivalArchetype?: string;
+  /** The game ends as this year starts. Defaults to GAME_END_YEAR. */
+  endYear?: number;
 }
 
 export const DEFAULT_START_YEAR = 2011;
@@ -81,17 +86,31 @@ export function createInitialState(opts: CreateSimOptions): SimState {
   const startYear = opts.startYear ?? DEFAULT_START_YEAR;
   const field: FieldState = { public: [] };
   advanceFieldClock(opts.content, field, startYear, () => {});
+  const cash = checkCents(opts.startingCash ?? dollars(500_000));
+  const lab = createLab();
+  // The starting cash is the seed round.
+  lab.finance.rounds.push({
+    id: "seed",
+    month: monthIndex(startYear, 0),
+    late: false,
+    valuation: Math.round(cash / SEED_EQUITY),
+    cents: cash,
+    equity: SEED_EQUITY,
+    raised: true,
+  });
+  lab.finance.equitySold = SEED_EQUITY;
   return {
     seed: opts.seed,
     clock: createClock(startYear),
     rng: rngState,
-    cash: checkCents(opts.startingCash ?? dollars(500_000)),
+    cash,
     settings: { minGameDaysPerMonth: 0, incidentRate: opts.incidentRate ?? 1, rivals: opts.rival ?? true },
     staff,
     nextStaffId,
     map,
     field,
-    lab: createLab(),
+    lab,
+    end: { month: monthIndex(opts.endYear ?? GAME_END_YEAR, 0), over: false },
     rival: opts.rival === false ? null : createRival(opts.content, rng, startYear, 0, opts.rivalArchetype),
     pending: [],
     nextSeq: 0,

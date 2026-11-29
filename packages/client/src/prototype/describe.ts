@@ -1,7 +1,7 @@
 import type { Content, Model, RunIncident, SimEvent } from "@scaling-law/sim";
-import { postTrainingOffer, ROLE_INFO } from "@scaling-law/sim";
+import { MILESTONES, postTrainingOffer, ROLE_INFO, SERIES_B_REVENUE } from "@scaling-law/sim";
 import type { Frame } from "../sim/protocol.js";
-import { money, quality } from "./format.js";
+import { money, percent, quality } from "./format.js";
 
 /** Plain-English lines for the event log. */
 export type Tone = "info" | "good" | "bad";
@@ -14,6 +14,19 @@ export const INCIDENT_TEXT: Record<RunIncident, string> = {
   power_cap: "The run hit the power cap and slows down for a while.",
   eval_surprise: "Eval surprise: the model is doing things nobody planned for.",
 };
+
+/** What each milestone asks for, in the player's words. */
+export const MILESTONE_NEEDS: Record<string, string> = {
+  series_a: "Train a model that writes Fluent text.",
+  series_b: `Serve a model on the API and earn ${money(SERIES_B_REVENUE)} in one month.`,
+  series_c: "Release a chat model. Post-train a base model to get Chat.",
+  series_d: "Release a model better than the rival's latest.",
+};
+
+export function roundName(id: string): string {
+  if (id === "seed") return "Seed";
+  return MILESTONES.find((m) => m.id === id)?.name ?? id;
+}
 
 export function describeEvent(e: SimEvent, content: Content): { text: string; tone: Tone } | null {
   const technique = (id: string) => content.techniques.find((t) => t.id === id)?.name ?? id;
@@ -46,8 +59,17 @@ export function describeEvent(e: SimEvent, content: Content): { text: string; to
       return { text: `Training run "${e.name}" was cancelled.`, tone: "bad" };
     case "rivalModelReleased":
       return { text: `${e.rival} released ${e.name}. Quality ${quality(e.quality)}.`, tone: "info" };
+    case "milestoneReached": {
+      const next = MILESTONES[MILESTONES.findIndex((m) => m.id === e.round) + 1];
+      const offer = `${roundName(e.round)} reached. Investors offer ${money(e.cents)} for ${percent(e.equity)} of the lab`;
+      const late = e.late ? " (a smaller round: it came after the target date)" : "";
+      const then = next ? ` Next goal: ${MILESTONE_NEEDS[next.id]}` : " That was the last milestone.";
+      return { text: `${offer}${late}. Take it in Goals.${then}`, tone: "good" };
+    }
     case "fundingRaised":
-      return { text: `You raised ${money(e.cents)} at a ${money(e.valuation)} valuation.`, tone: "good" };
+      return { text: `You raised ${money(e.cents)} in your ${roundName(e.round)} round.`, tone: "good" };
+    case "gameEnded":
+      return { text: `The game is over. Your stake is worth ${money(e.score)}.`, tone: "info" };
     case "bankrupt":
       return { text: "Your lab ran out of money.", tone: "bad" };
     case "staffHired":

@@ -15,6 +15,7 @@ export * from "./research.js";
 export * from "./labsim.js";
 export * from "./cluster.js";
 export * from "./finance.js";
+export * from "./goals.js";
 export * from "./run.js";
 export * from "./market.js";
 export * from "./rival.js";

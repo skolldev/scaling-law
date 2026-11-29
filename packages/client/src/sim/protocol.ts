@@ -47,6 +47,8 @@ export interface Frame {
   field: FieldState;
   lab: LabState;
   rival: RivalState | null;
+  /** When the game ends (a month index) and whether it has. Time stays paused once it has. */
+  end: { month: number; over: boolean };
 }
 
 export type FromWorker =

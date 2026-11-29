@@ -32,7 +32,10 @@ export type Command =
   | { type: "extendRun"; tokens: number; slot?: RunSlot }
   | { type: "deployModel"; modelId: number | null }
   | { type: "setApiPrice"; priceCentsPerBillion: number }
-  | { type: "raiseFunding" };
+  // Takes the oldest round investors have offered.
+  | { type: "raiseFunding" }
+  // After the game ends: continue as a sandbox to December 2027, once.
+  | { type: "keepPlaying" };
 
 export type CommandType = Command["type"];
 
@@ -79,6 +82,7 @@ export function validateCommand(value: unknown): string | null {
     case "rollbackRun":
       return validateSlot(c.slot);
     case "raiseFunding":
+    case "keepPlaying":
       return null;
     case "extendRun":
       if (!(typeof c.tokens === "number" && c.tokens > 0 && Number.isFinite(c.tokens))) return "tokens must be positive";

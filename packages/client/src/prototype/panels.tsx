@@ -781,7 +781,7 @@ export function MarketPanel({ frame }: PanelProps) {
 
 // ---------------------------------------------------------------- Finance
 
-export function FinancePanel({ frame, send }: PanelProps) {
+export function FinancePanel({ frame }: PanelProps) {
   const f = frame.lab.finance;
   const last = f.lastMonth;
   const net = monthlyNet(last);
@@ -809,18 +809,11 @@ export function FinancePanel({ frame, send }: PanelProps) {
         <dd>{money(-last.data)}</dd>
       </dl>
       <p className="muted small">Last month's figures.</p>
-      <h3>Funding</h3>
-      {f.fundingRaised ? (
-        <p>You sold {percent(f.equitySold)} of the lab. There is one round in the prototype.</p>
-      ) : (
-        <>
-          <p className="small">
-            Investors value the lab at <strong>{money(worth)}</strong>, from your best model, your reputation and
-            revenue. One round, for {percent(0.2)} of the lab.
-          </p>
-          <button onClick={() => send({ type: "raiseFunding" })}>Raise {money(Math.round(worth * 0.2))}</button>
-        </>
-      )}
+      <h3>Valuation</h3>
+      <p className="small">
+        Investors value the lab at <strong>{money(worth)}</strong>, from your best model against the frontier, your
+        reputation and revenue. You own {percent(1 - f.equitySold)}. Funding rounds are in Goals.
+      </p>
       <p className="muted small">Reputation {frame.lab.reputation.toFixed(0)} (from published research).</p>
     </Panel>
   );

@@ -6,6 +6,7 @@ import { SimClient } from "../sim/SimClient.js";
 import { content } from "./content.js";
 import { describeEvent, postTrainingNote, type Tone } from "./describe.js";
 import { money, MONTHS } from "./format.js";
+import { EndScreen, GoalsPanel, playtestNotes, useSessionTimer } from "./goals.js";
 import { PanelGuard } from "./PanelGuard.js";
 import {
   ApiPanel,
@@ -43,6 +44,11 @@ export function Prototype() {
   const [client] = useState(() => new SimClient());
   const [frame, setFrame] = useState<Frame | null>(null);
   const [log, setLog] = useState<LogItem[]>([]);
+  /** Bumped on every new game; resets the session timer. */
+  const [game, setGame] = useState(0);
+  /** The player closed the end screen to look around. */
+  const [endClosed, setEndClosed] = useState(false);
+  const sessionTime = useSessionTimer(frame, game);
   const latest = useRef<Frame | null>(null);
   const dirty = useRef(false);
   /** Set when a post-training technique arrives; the next frame says which model it could improve. */
@@ -56,6 +62,8 @@ export function Prototype() {
 
   const newGame = useCallback(() => {
     setLog([]);
+    setGame((g) => g + 1);
+    setEndClosed(false);
     client.newGame(`proto-${Date.now().toString(36)}`, START_YEAR, STARTING_CASH_CENTS);
     client.setSpeed(0);
   }, [client]);
@@ -126,6 +134,11 @@ export function Prototype() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setSpeed]);
 
+  const over = frame?.end.over ?? false;
+  useEffect(() => {
+    if (!over) setEndClosed(false);
+  }, [over]);
+
   if (!frame) return <div className="proto loading">Starting the lab…</div>;
 
   const d = frame.date;
@@ -168,10 +181,28 @@ export function Prototype() {
 
       {frame.lab.finance.bankrupt && (
         <div className="banner bad" role="alert">
-          Your lab ran out of money. Raise funding if you still can, or start a new game.
+          Your lab ran out of money. Take an investor offer in Goals if you have one, or start a new game.
         </div>
       )}
-      {frame.speed === 0 && <div className="banner">Paused. Press Space or pick a speed to run time.</div>}
+      {over ? (
+        <div className="banner">
+          The game is over.{" "}
+          <button className="link" onClick={() => setEndClosed(false)}>
+            Show the summary
+          </button>
+        </div>
+      ) : (
+        frame.speed === 0 && <div className="banner">Paused. Press Space or pick a speed to run time.</div>
+      )}
+      {over && !endClosed && (
+        <EndScreen
+          frame={frame}
+          send={send}
+          notes={() => playtestNotes(frame, sessionTime())}
+          onClose={() => setEndClosed(true)}
+          onNewGame={newGame}
+        />
+      )}
 
       <main className="grid">
         <div className="col">
@@ -203,6 +234,9 @@ export function Prototype() {
           </PanelGuard>
         </div>
         <div className="col">
+          <PanelGuard name="Goals">
+            <GoalsPanel frame={frame} send={send} />
+          </PanelGuard>
           <PanelGuard name="API">
             <ApiPanel frame={frame} send={send} />
           </PanelGuard>

@@ -32,6 +32,12 @@ describe("historical bot", () => {
     expect(starved.unlocks.fluent_text).toBeDefined();
   });
 
+  it("raises its rounds by reaching the investor milestones on the historical schedule", () => {
+    expect(report.milestones.map((m) => m.round)).toEqual(["series_a", "series_b", "series_c", "series_d"]);
+    expect(report.milestones.every((m) => !m.late)).toBe(true);
+    expect(report.score).toBeGreaterThan(0);
+  });
+
   it("trains a better model every year", () => {
     const base = report.models.filter((m) => m.kind === "pretrain");
     expect(base.length).toBeGreaterThanOrEqual(6);

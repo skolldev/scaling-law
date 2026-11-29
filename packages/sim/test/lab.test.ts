@@ -11,29 +11,10 @@ import {
   Sim,
   valuation,
   VALUATION_CAP_CENTS,
-  type Command,
-  type SimEvent,
 } from "../src/index.js";
-import { baseContent } from "./helpers.js";
+import { baseContent, newSim, runUntil, send } from "./helpers.js";
 
 const content = baseContent();
-
-function newSim(seed = "lab", startYear = 2017, startingCashDollars = 5_000_000): Sim {
-  return Sim.create({ seed, content, startYear, startingCash: startingCashDollars * 100 });
-}
-
-/** Runs until the calendar reaches the start of the given month. Returns all events. */
-function runUntil(sim: Sim, year: number, month = 0): SimEvent[] {
-  const events: SimEvent[] = [];
-  const target = year * 12 + month;
-  while (sim.state.clock.year * 12 + sim.state.clock.month < target) events.push(...sim.step());
-  return events;
-}
-
-function send(sim: Sim, command: Command): SimEvent[] {
-  sim.enqueue(command);
-  return sim.step();
-}
 
 describe("field clock", () => {
   it("starts with every technique up to the start year public", () => {
@@ -608,30 +589,17 @@ describe("rival", () => {
 });
 
 describe("funding and cash", () => {
-  function raised(sim: Sim): number {
-    const e = send(sim, { type: "raiseFunding" }).find((x) => x.type === "fundingRaised");
-    if (!e || e.type !== "fundingRaised") throw new Error("no funding");
-    return e.cents;
-  }
-
-  it("raises one round for a fifth of the lab", () => {
-    const sim = newSim();
-    const cash = sim.state.cash;
-    const cents = raised(sim);
-    expect(cents).toBeGreaterThan(0);
-    expect(sim.state.cash).toBe(cash + cents);
-    expect(sim.state.lab.finance.equitySold).toBe(0.2);
-    expect(send(sim, { type: "raiseFunding" }).some((e) => e.type === "commandRejected")).toBe(true);
-  });
-
-  it("is worth more with a better model", () => {
-    const bare = newSim("fund");
+  // Investor rounds are in goals.test.ts.
+  it("values the lab higher with a better model", () => {
+    const worth = (sim: Sim) => valuation(content, sim.state.lab, sim.state.clock.year, sim.state.clock.month);
+    const bare = Sim.create({ seed: "fund", content, startYear: 2018, startingCash: 5e8, incidentRate: 0 });
     const trained = Sim.create({ seed: "fund", content, startYear: 2018, startingCash: 5e8, incidentRate: 0 });
     trained.enqueue({ type: "buyChips", chip: "tensor_core_gpu", count: 100 });
     trained.enqueue({ type: "startRun", spec: { name: "M", params: 3e9, tokens: 6e10, data: ["web_crawl"], checkpointEvery: 0.25, baseModelId: null } });
     runUntil(trained, 2018, 3);
+    runUntil(bare, 2018, 3);
     expect(trained.state.lab.models).toHaveLength(1);
-    expect(raised(trained)).toBeGreaterThan(raised(bare) * 3);
+    expect(worth(trained)).toBeGreaterThan(worth(bare) * 3);
   });
 
   it("values even an absurd lab below the cap instead of overflowing", () => {

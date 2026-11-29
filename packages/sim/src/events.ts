@@ -22,7 +22,9 @@ export type SimEvent =
   | { type: "runIncident"; kind: RunIncident }
   | { type: "runFinished"; modelId: number; name: string; quality: number; capabilities: string[] }
   | { type: "runCancelled"; name: string }
-  | { type: "fundingRaised"; cents: number; valuation: number }
+  | { type: "milestoneReached"; round: string; cents: number; equity: number; late: boolean }
+  | { type: "fundingRaised"; round: string; cents: number; valuation: number }
+  | { type: "gameEnded"; score: number }
   | { type: "rivalModelReleased"; rival: string; name: string; quality: number; capabilities: string[] };
 
 export type SimEventType = SimEvent["type"];

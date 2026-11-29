@@ -124,6 +124,8 @@ export interface ApiState {
   demand: number;
   capacity: number;
   served: number;
+  /** Last tick's share of the API market, 0 to 1. */
+  share: number;
 }
 
 export interface MonthLedger {
@@ -134,13 +136,34 @@ export interface MonthLedger {
   revenue: Cents;
 }
 
+/** A funding round: offered when the lab reaches an investor milestone (goals.ts). */
+export interface FundingRound {
+  /** "seed" or a milestone id. */
+  id: string;
+  /** Month index the milestone was reached. */
+  month: number;
+  /** Reached after its target date: a smaller round. */
+  late: boolean;
+  /** What investors valued the lab at when they made the offer. */
+  valuation: Cents;
+  /** The offer, fixed when it is made: this much cash for this share of the lab. */
+  cents: Cents;
+  equity: number;
+  /** Whether the player took it. */
+  raised: boolean;
+}
+
 export interface FinanceState {
   /** Revenue earned this month in fractional cents; paid out at month end. */
   accruedCents: number;
   month: MonthLedger;
   lastMonth: MonthLedger;
-  fundingRaised: boolean;
+  /** Rounds offered so far, in the order they were offered. */
+  rounds: FundingRound[];
+  /** Share of the lab sold to investors, 0 to 1. */
   equitySold: number;
+  /** All revenue banked since the start. */
+  revenueTotal: Cents;
   bankrupt: boolean;
 }
 
@@ -202,13 +225,14 @@ export function createLab(): LabState {
     postRun: null,
     models: [],
     nextModelId: 1,
-    api: { modelId: null, priceCentsPerBillion: 2_000_000, users: 0, demand: 0, capacity: 0, served: 0 },
+    api: { modelId: null, priceCentsPerBillion: 2_000_000, users: 0, demand: 0, capacity: 0, served: 0, share: 0 },
     finance: {
       accruedCents: 0,
       month: emptyLedger(),
       lastMonth: emptyLedger(),
-      fundingRaised: false,
+      rounds: [],
       equitySold: 0,
+      revenueTotal: 0,
       bankrupt: false,
     },
   };

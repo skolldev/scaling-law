@@ -37,9 +37,14 @@ for (const m of report.models) {
 }
 console.log("\nRival models");
 for (const r of report.rivalModels) console.log(`  ${r.year}  ${r.name.padEnd(24)} quality ${r.quality.toFixed(1).padStart(5)}`);
+console.log("\nInvestor milestones");
+for (const m of report.milestones) {
+  console.log(`  ${m.year}-${String(m.month).padStart(2, "0")}  ${m.round.padEnd(10)} ${formatCents(m.cents)}${m.late ? "  (late)" : ""}`);
+}
 console.log(`\nCash granted to keep up  ${formatCents(report.grantedCents)}`);
 console.log(`API revenue              ${formatCents(report.apiRevenueCents)}`);
 console.log(`Final cash               ${formatCents(report.finalCashCents)}`);
+console.log(`Score (stake value)      ${formatCents(report.score)}`);
 console.log(`Ran in                   ${ms.toFixed(0)} ms`);
 
 const json = arg(args, "json");

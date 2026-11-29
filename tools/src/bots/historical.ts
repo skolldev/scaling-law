@@ -19,9 +19,10 @@ import {
  * real history. It never researches (techniques arrive at their field years),
  * trains one frontier-sized base model a year on the historical compute
  * curve, post-trains its best base model whenever new techniques would add
- * capabilities, and sells it on the API. When it cannot pay for the compute
- * it is granted the cash and the gap is reported, so balance is measured on
- * the capabilities, not on the bot's luck with money.
+ * capabilities, and sells it on the API. It takes every investor round as
+ * soon as it is offered. When it still cannot pay for the compute it is
+ * granted the cash and the gap is reported, so balance is measured on the
+ * capabilities, not on the bot's luck with money.
  */
 export interface BotOptions {
   seed?: string;
@@ -56,6 +57,10 @@ export interface BotReport {
   finalCashCents: number;
   apiRevenueCents: number;
   rivalModels: { name: string; year: number; quality: number; capabilities: string[] }[];
+  /** Investor milestones reached, in order, with the round raised. Month is 1-12. */
+  milestones: { round: string; year: number; month: number; late: boolean; cents: number }[];
+  /** The value of the bot's stake when the game ended, in cents (0 if it did not end). */
+  score: number;
 }
 
 const PRETRAIN_DATA = ["web_crawl", "code", "books_papers"];
@@ -77,7 +82,7 @@ export function runHistoricalBot(content: Content, opts: BotOptions = {}): BotRe
   const sim = Sim.create({ seed: opts.seed ?? "historical-bot", content, startYear });
   const s = sim.state;
 
-  const report: BotReport = { unlocks: {}, models: [], grantedCents: 0, finalCashCents: 0, apiRevenueCents: 0, rivalModels: [] };
+  const report: BotReport = { unlocks: {}, models: [], grantedCents: 0, finalCashCents: 0, apiRevenueCents: 0, rivalModels: [], milestones: [], score: 0 };
   let lastPretrainMonth = -Infinity;
 
   /** Applies a command now (as a player clicking during this tick). */
@@ -175,6 +180,13 @@ export function runHistoricalBot(content: Content, opts: BotOptions = {}): BotRe
   sim.events.on("rivalModelReleased", (e) =>
     report.rivalModels.push({ name: `${e.rival} ${e.name}`, year: s.clock.year, quality: e.quality, capabilities: e.capabilities }),
   );
+  sim.events.on("milestoneReached", (e) => {
+    report.milestones.push({ round: e.round, year: s.clock.year, month: s.clock.month + 1, late: e.late, cents: e.cents });
+    now({ type: "raiseFunding" });
+  });
+  sim.events.on("gameEnded", (e) => {
+    report.score = e.score;
+  });
   sim.events.on("salariesPaid", () => {
     // Monthly: keep the lab solvent so balance is judged on capabilities.
     ensureCash(0);

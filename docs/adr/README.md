@@ -18,3 +18,4 @@ Template: **Status** (proposed, accepted, superseded by NNNN), **Context**, **De
 | [0010](0010-loss-calibration.md) | Players see a quality score; late capabilities are gated by techniques and data (gate G0) | Accepted |
 | [0011](0011-api-market.md) | API prices follow quality against the frontier | Accepted |
 | [0012](0012-post-training-step.md) | Post-training is its own step with its own run slot | Accepted |
+| [0013](0013-investor-milestones.md) | Investor milestones, the end of the game and the score | Accepted |

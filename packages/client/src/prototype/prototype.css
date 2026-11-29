@@ -617,3 +617,76 @@ ul.incidents li {
   border-left-color: var(--bad);
   color: var(--ink);
 }
+
+/* ------------------------------------------------------------ goals */
+
+.offer {
+  background: var(--accent-tint);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.offer p {
+  margin: 0 0 6px;
+}
+
+.offer p:last-child {
+  margin: 6px 0 0;
+}
+
+/* ------------------------------------------------------------ end of the game */
+
+.end-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  overflow-y: auto;
+}
+
+.end {
+  width: min(520px, 100%);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+.end h2 {
+  margin: 2px 0 6px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.end h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+
+.end p {
+  margin: 0 0 10px;
+}
+
+.end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+
+.end textarea.notes {
+  width: 100%;
+  font: 12px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 8px;
+  resize: vertical;
+}

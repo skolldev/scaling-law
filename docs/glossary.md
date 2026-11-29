@@ -25,6 +25,10 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 | **Train share** | The train-vs-serve split: the share of the cluster given to training. The rest serves products. | `ClusterState.trainShare` |
 | **Frontier quality** | The quality of a compute-optimal model on a month's frontier compute with every public technique. Prices and valuations compare models with it. | `frontierQuality()` |
 | **Going price** | What the market pays for a model of a given quality in a month, in cents per billion tokens. Frontier quality costs $20 per million in 2020 and falls 0.8× a year; each 20 points behind the frontier is ten times cheaper (ADR 0011). | `goingPrice()` |
+| **Investor milestone** | Something the lab must do to be offered a funding round: Fluent text (Series A), $1M of revenue in a month (B), a chat model (C), beating the rival (D). Each has a target date; reaching it later gives a smaller round (ADR 0013). | `Milestone`, `MILESTONES` |
+| **Funding round** | Cash from investors for a share of the lab. The starting cash is the seed round; each milestone offers one more, which the player may take or leave. | `FundingRound`, `FinanceState.rounds` |
+| **Stake** | The share of the lab the player still owns, and what it is worth: valuation × (1 − equity sold). Its value when the game ends is the score. | `stakeValue()` |
+| **End of the game** | The game ends after December 2023 with a summary. "Keep playing" continues once, to the end of 2027. | `SimState.end`, `gameEnded` |
 | **Cluster** | A set of racks joined by one interconnect tier that can run one training run or serve together. M1 has one abstract cluster of chips; racks arrive in M2. | `ClusterState` |
 | **Era** | A span of years with its own time scale (how many game days a calendar month lasts). | `Era`, `data/eras.toml` |
 | **Archetype** | A rival template (Research purist, Product shop...). Rivals in a run are randomized from archetypes. | `Rival`, `data/rivals.toml` |

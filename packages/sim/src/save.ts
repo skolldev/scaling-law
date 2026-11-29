@@ -17,7 +17,7 @@ import type { SimState } from "./sim.js";
  * When the state shape changes: bump SAVE_VERSION and add a migration from the
  * previous version. Every save in packages/sim/test/saves must still load.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const MAGIC = [0x53, 0x4c, 0x41, 0x57]; // "SLAW"
 const HEADER_BYTES = 8;
 
@@ -85,6 +85,22 @@ export const migrations: Record<number, (state: RawState) => RawState> = {
     const run = lab.run as { spec: { baseModelId: number | null } } | null;
     const post = run !== null && run !== undefined && run.spec.baseModelId !== null;
     return { ...s, lab: { ...lab, run: post ? null : run, postRun: post ? run : null } };
+  },
+  // v5 (prototype round 2): investor milestones replace the one funding round,
+  // and the game ends after December 2023. Equity already sold stays sold;
+  // the milestone chain starts from Series A.
+  4: (s) => {
+    const lab = s.lab as RawState;
+    const { fundingRaised: _raised, bankrupt, ...finance } = lab.finance as RawState;
+    return {
+      ...s,
+      lab: {
+        ...lab,
+        api: { ...(lab.api as RawState), share: 0 },
+        finance: { ...finance, rounds: [], equitySold: finance.equitySold, revenueTotal: 0, bankrupt },
+      },
+      end: { month: 2024 * 12, over: false },
+    };
   },
 };
 

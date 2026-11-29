@@ -66,4 +66,11 @@ export function percent(x: number): string {
   return `${Math.round(x * 100)}%`;
 }
 
+/** Like percent, with decimals for small shares: 0.004 -> "0.40%". */
+export function share(x: number): string {
+  if (x > 0 && x < 0.01) return `${(x * 100).toFixed(2)}%`;
+  if (x > 0 && x < 0.1) return `${(x * 100).toFixed(1)}%`;
+  return percent(x);
+}
+
 export { MONTHS };
