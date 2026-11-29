@@ -1,5 +1,7 @@
 appId: dev.scalinglaw.game
 productName: Scaling Law
+# The default name comes from the package name, whose "@scope/" puts Linux builds in a subfolder.
+artifactName: scaling-law-${version}-${os}-${arch}.${ext}
 directories:
   output: release
 files:
