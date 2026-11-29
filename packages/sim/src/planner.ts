@@ -1,4 +1,5 @@
-import { clusterPeakFlops, TRAINING_UTILIZATION } from "./cluster.js";
+import { chipCount, clusterPeakFlops, TRAINING_UTILIZATION } from "./cluster.js";
+import { apiMarketTokens, servingCapacity } from "./market.js";
 import type { Content } from "./content/schema.js";
 import { bestQuality } from "./finance.js";
 import { computeOptimal } from "./formulas.js";
@@ -75,6 +76,38 @@ function plannedTrainFlops(view: RunView, content: Content, spec: RunSpec): numb
   );
 }
 
+/** Tokens-per-parameter ratios the compute-optimal search tries: 2 to about 1,000, 10% apart. */
+const SEARCH_RATIO_START = 2;
+const SEARCH_RATIO_STEP = 1.1;
+const SEARCH_RATIO_END = 1000;
+
+/**
+ * The split of `flops` into N and D that scores best with these techniques
+ * and data: what a lab that knows Compute-optimal scaling would pick. The
+ * published fit puts the optimum well above 20 tokens per parameter at large
+ * compute, and the data mix's size limits it (ADR 0014). Searches a fixed
+ * ladder of ratios, so it needs no transcendental math and is deterministic.
+ */
+export function bestSplit(
+  content: Content,
+  flops: number,
+  techniques: readonly string[],
+  data: readonly string[],
+): { params: number; tokens: number } {
+  let best = computeOptimal(flops, OPTIMAL_TOKENS_PER_PARAM);
+  if (data.length === 0) return best;
+  let bestQ = recipeQuality(content, { ...best, techniques, data });
+  for (let ratio = SEARCH_RATIO_START; ratio <= SEARCH_RATIO_END; ratio *= SEARCH_RATIO_STEP) {
+    const split = computeOptimal(flops, ratio);
+    const q = recipeQuality(content, { ...split, techniques, data });
+    if (q > bestQ) {
+      best = split;
+      bestQ = q;
+    }
+  }
+  return best;
+}
+
 export function previewRun(view: RunView, content: Content, spec: RunSpec): RunPreview {
   const known = labKnows(view.field, view.lab);
   const knowledge: PlannerKnowledge = known.includes(COMPUTE_OPTIMAL)
@@ -120,10 +153,161 @@ export function previewRun(view: RunView, content: Content, spec: RunSpec): RunP
     curve: showCurve ? curve : null,
     quality: showCurve ? quality : null,
     capabilities: showCurve ? capabilitiesFor(content, { quality, techniques: recipe.techniques, data: recipe.data }) : null,
-    suggestion: knowledge === "optimal" && spec.baseModelId === null ? computeOptimal(flops) : null,
+    suggestion:
+      knowledge === "optimal" && spec.baseModelId === null ? bestSplit(content, flops, recipe.techniques, spec.data) : null,
     problem: validateRunSpec(view, content, spec),
     warnings,
   };
+}
+
+// ---------------------------------------------------------------- Plan options
+
+/**
+ * The planner starts from outcomes (prototype round 2, section 3.3): the
+ * player picks a budget in months of the cluster's training share, and the
+ * planner offers three ways to spend it. Knowledge changes how good the advice
+ * is, not whether there is advice: before Compute-optimal scaling "Best
+ * quality" uses the old rule of thumb of a few tokens per parameter.
+ */
+export type PlanKind = "best_quality" | "cheap_to_serve" | "quick_test";
+export const PLAN_KINDS: readonly PlanKind[] = ["best_quality", "cheap_to_serve", "quick_test"];
+export const MIN_BUDGET_MONTHS = 1;
+export const MAX_BUDGET_MONTHS = 12;
+/** Tokens per parameter labs used before compute-optimal scaling (a pre-2022 habit). Placeholder. */
+export const RULE_OF_THUMB_TOKENS_PER_PARAM = 2;
+/** Where the compute-optimal search starts: the published rule of about 20 tokens per parameter. */
+export const OPTIMAL_TOKENS_PER_PARAM = 20;
+/** "Cheap to serve" divides parameters by this and multiplies tokens by it: same compute. */
+export const CHEAP_TO_SERVE_FACTOR = 4;
+/** "Quick test" spends this share of the budget. */
+export const QUICK_TEST_SHARE = 0.25;
+/** Without API demand of its own, serving is sized for this share of the API market. Placeholder. */
+export const SERVING_REFERENCE_SHARE = 0.1;
+
+export interface PlanOption {
+  kind: PlanKind;
+  /** A ready-to-start run. */
+  spec: RunSpec;
+  /** True while "Best quality" is the rule of thumb, not the compute-optimal split. */
+  ruleOfThumb: boolean;
+  /** Predicted quality, or a range of ±VAGUE_MARGIN before Scaling laws. */
+  quality: { low: number; high: number };
+  /** Capabilities the run should reach at its predicted quality. */
+  capabilities: string[];
+  months: number;
+  dataCost: Cents;
+  /** Tokens per second one of the cluster's chips can serve, on average. */
+  tokensPerSecondPerChip: number;
+  /** Chips the serving demand below would need. */
+  chipsToServe: number;
+  /** Why the run cannot start, if it cannot. */
+  problem: string | null;
+  warnings: string[];
+}
+
+export interface PlanOptions {
+  knowledge: PlannerKnowledge;
+  budgetMonths: number;
+  flops: number;
+  options: PlanOption[];
+  /**
+   * Quality "Best quality" gains from the compute-optimal split over the rule
+   * of thumb: what the research gained, or would gain if the lab knew it.
+   */
+  optimalGain: number;
+  /** Tokens per second the serving estimates are sized for. */
+  servingDemand: number;
+  /** True when servingDemand is the lab's own API demand, not a share of the market. */
+  ownDemand: boolean;
+}
+
+/**
+ * The three plan options for a budget, or null when the lab has no training
+ * compute. Uses the player's data mix and checkpoint interval.
+ */
+export function planOptions(
+  view: RunView,
+  content: Content,
+  input: {
+    budgetMonths: number;
+    data: readonly string[];
+    checkpointEvery: number;
+    name: string;
+    /** Fractional calendar year, for the API market size. */
+    year: number;
+  },
+): PlanOptions | null {
+  const known = labKnows(view.field, view.lab);
+  const knowledge: PlannerKnowledge = known.includes(COMPUTE_OPTIMAL)
+    ? "optimal"
+    : known.includes(SCALING_LAWS)
+      ? "curve"
+      : "vague";
+  const budgetMonths = Math.min(MAX_BUDGET_MONTHS, Math.max(MIN_BUDGET_MONTHS, input.budgetMonths));
+  const draft: RunSpec = {
+    name: input.name,
+    params: 0,
+    tokens: 0,
+    data: [...input.data],
+    checkpointEvery: input.checkpointEvery,
+    baseModelId: null,
+  };
+  const trainFlops = plannedTrainFlops(view, content, draft);
+  const chips = chipCount(view.lab.cluster);
+  if (trainFlops <= 0 || chips === 0) return null;
+  const flops = trainFlops * budgetMonths * SECONDS_PER_MONTH;
+
+  const techniques = pretrainingTechniques(content, known);
+  const qualityOf = (split: { params: number; tokens: number }) =>
+    input.data.length > 0 ? recipeQuality(content, { ...split, techniques, data: input.data }) : 0;
+  const splitFor = (budget: number) =>
+    knowledge === "optimal"
+      ? bestSplit(content, budget, techniques, input.data)
+      : computeOptimal(budget, RULE_OF_THUMB_TOKENS_PER_PARAM);
+  const optimalGain = Math.max(
+    0,
+    qualityOf(bestSplit(content, flops, techniques, input.data)) - qualityOf(computeOptimal(flops, RULE_OF_THUMB_TOKENS_PER_PARAM)),
+  );
+
+  const api = view.lab.api;
+  const ownDemand = api.modelId !== null && api.demand > 0;
+  const servingDemand = ownDemand ? api.demand : apiMarketTokens(input.year) * SERVING_REFERENCE_SHARE;
+  const chipFlops = clusterPeakFlops(content, view.lab.cluster) / chips;
+
+  const options = PLAN_KINDS.map((kind): PlanOption => {
+    const split = splitFor(kind === "quick_test" ? flops * QUICK_TEST_SHARE : flops);
+    const best = { params: round2(split.params), tokens: round2(split.tokens) };
+    // Cheap to serve reshapes the rounded best split, so it is exactly a quarter of the size.
+    const sized =
+      kind === "cheap_to_serve"
+        ? { params: best.params / CHEAP_TO_SERVE_FACTOR, tokens: best.tokens * CHEAP_TO_SERVE_FACTOR }
+        : best;
+    const spec: RunSpec = { ...draft, ...sized };
+    const preview = previewRun(view, content, spec);
+    const q = qualityOf(spec);
+    const margin = knowledge === "vague" ? VAGUE_MARGIN : 0;
+    const perChip = servingCapacity(chipFlops, spec.params);
+    return {
+      kind,
+      spec,
+      ruleOfThumb: kind !== "cheap_to_serve" && knowledge !== "optimal",
+      quality: { low: Math.max(0, q - margin), high: q + margin },
+      capabilities: capabilitiesFor(content, { quality: q, techniques, data: input.data }),
+      months: preview.months ?? 0,
+      dataCost: preview.dataCost,
+      tokensPerSecondPerChip: perChip,
+      chipsToServe: perChip > 0 ? Math.ceil(servingDemand / perChip) : 0,
+      problem: preview.problem,
+      warnings: preview.warnings,
+    };
+  });
+
+  return { knowledge, budgetMonths, flops, options, optimalGain, servingDemand, ownDemand };
+}
+
+/** Two significant figures, so planned sizes read cleanly and match the sliders. */
+function round2(x: number): number {
+  return Number(x.toPrecision(2));
 }
 
 /** Tokens in the default post-training run: a small, expensive mix. Placeholder. */

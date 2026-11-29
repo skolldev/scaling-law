@@ -102,6 +102,13 @@ The intended rhythm: one big, risky base run a year and cheap post-training runs
 - Knowledge changes how good the advice is, not whether there is advice. Before *Compute-optimal scaling*, "Best quality" uses the old rule of thumb of about 2 tokens per parameter (a pre-2022 habit) and is labeled "Rule of thumb". After it, the planner uses 20 tokens per parameter and the card shows how much quality the switch gained. This makes the research's value visible.
 - Before *Scaling laws*, quality shows as a range of ±8 (the current `VAGUE_MARGIN`) and the loss curve stays hidden.
 
+*Done in step 4: see [ADR 0014](adr/0014-planner-plan-options.md). Changes from this plan:*
+- *In code the recipes are **plan options**, since Recipe already names what a run trains with. The interface shows no word for them, just the three cards.*
+- *Best quality is not fixed at 20 tokens per parameter. Under the published fit the best split is 80 to 160 at the compute players use, and a fixed 20:1 lost to Cheap to serve. After Compute-optimal scaling, Best quality searches for the best split.*
+- *Before Compute-optimal scaling the first card is called **Biggest model** (rule of thumb), because Cheap to serve often beats it. The rename when the research lands shows what it bought.*
+- *Chip counts for serving appear only once the lab can open an API. They are sized for the lab's own API demand, or 10% of the market before it has one.*
+- *The planner already shows what Compute-optimal scaling adds (part of 3.4).*
+
 ### 3.4 Research shows its payoff
 
 Each technique in the Research panel gets payoff tags in the player's terms, computed from the sim, not written by hand:

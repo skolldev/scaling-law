@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 
 /**
  * Smoke test for the M1 prototype page: a playtester opens the link, buys
- * chips, starts a run and watches it train. In 2017 post-training cannot add
+ * chips, looks at the plan options (and the custom sliders), starts the Best
+ * quality plan and watches it train. In 2017 post-training cannot add
  * anything yet, so the new base model's Post-train button is disabled. The
  * Goals panel names the first investor milestone.
  */
@@ -17,6 +18,18 @@ test("a run can be planned, started and trained", async ({ page }) => {
   await expect(goals.getByText("Train a model that writes Fluent text.")).toBeVisible();
   await page.getByRole("button", { name: /^Buy for/ }).click();
   await expect(page.getByText("peak FLOP/s")).toBeVisible();
+  const plans = page.getByRole("group", { name: "Plan options" });
+  // In 2017 the lab does not know Compute-optimal scaling, so the first plan is its rule of thumb.
+  const best = plans.getByRole("button", { name: /^Biggest model/ });
+  const cheap = plans.getByRole("button", { name: /^Cheap to serve/ });
+  await expect(best).toHaveAttribute("aria-pressed", "true");
+  await expect(best.getByText("Rule of thumb")).toBeVisible();
+  await cheap.click();
+  await expect(cheap).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Custom size" }).click();
+  await expect(page.getByRole("slider", { name: "Parameters" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the plans" }).click();
+  await best.click();
   await page.getByRole("button", { name: "Start training" }).click();
   await expect(page.getByRole("heading", { name: /Training: Model 1/ })).toBeVisible();
 

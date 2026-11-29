@@ -14,6 +14,9 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 | **Checkpoint** | A saved point in a run. A loss spike rolls the run back to the last one. | `Run.checkpoint` |
 | **Model** | What a finished run produces: parameters, tokens trained, quality and capabilities. | `Model` |
 | **Recipe** | What a run trains with: parameters N, tokens D, known techniques and data mix. The scaling formula turns it into quality. | `Recipe` |
+| **Training budget** | How long a planned base model may train, in months of the cluster's current training share (1 to 12). It sets the run's compute. | `planOptions()` |
+| **Plan option** | One of the planner's three ways to spend a training budget: Best quality, Cheap to serve (a quarter of the size on four times the tokens) and Quick test (a quarter of the budget). Before Compute-optimal scaling, Best quality is the lab's rule of thumb of 2 tokens per parameter, shown as "Biggest model" (ADR 0014). Not called a recipe in code, because Recipe means what a run trains with. | `PlanOption`, `PlanKind` |
+| **Best split** | The split of compute into parameters and tokens that scores best with the lab's techniques and data. Found by search once the lab knows Compute-optimal scaling; above 20 tokens per parameter at large compute. | `bestSplit()` |
 | **Quality score** | What players see instead of loss (gate G0): `80 × log10(2 / (loss − E))`, about 12 points per 10× effective compute. The 2025 frontier is near 100. | `qualityScore()` |
 | **Technique** | A research result that changes what a lab can do: a formula multiplier, a new capability, a model type or a UI unlock. Researched, published or kept secret. | `Technique`, `data/techniques.toml` |
 | **Capability** | Something a trained model can do (fluent text, chat, code...). Appears when techniques, data and loss all meet their requirements. Plays the role of features in Software Inc. | `Capability`, `data/capabilities.toml` |

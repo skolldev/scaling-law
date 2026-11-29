@@ -9,17 +9,24 @@ import {
   frontierQuality,
   goingPrice,
   labKnows,
+  MAX_BUDGET_MONTHS,
+  MIN_BUDGET_MONTHS,
   monthlyNet,
+  planOptions,
   POST_TRAINING_SHARE,
   postTrainingOffer,
   RESALE_SHARE,
   previewRun,
   ROLE_INFO,
+  RULE_OF_THUMB_TOKENS_PER_PARAM,
+  SERVING_REFERENCE_SHARE,
   runIn,
   runProgress,
   valuation,
   type Command,
   type Model,
+  type PlanKind,
+  type PlanOption,
   type Role,
   type RunSlot,
   type RunSpec,
@@ -337,6 +344,83 @@ const VERDICT_TEXT = {
   worse: "Your researchers think this will probably be weaker than your best model.",
 } as const;
 
+const PLAN_TEXT: Record<PlanKind, { title: string; blurb: string }> = {
+  best_quality: { title: "Best quality", blurb: "The split of size and data that scores best." },
+  cheap_to_serve: { title: "Cheap to serve", blurb: "A quarter of the size on four times the data." },
+  quick_test: { title: "Quick test", blurb: "A quarter of the budget. Done sooner, lower quality." },
+};
+
+/** Before Compute-optimal scaling the first plan is the lab's old habit, not the best split. */
+const RULE_OF_THUMB_TEXT = {
+  title: "Biggest model",
+  blurb: `Your lab's habit: as many parameters as the budget allows, about ${RULE_OF_THUMB_TOKENS_PER_PARAM} tokens each.`,
+};
+
+function qualityRange(q: { low: number; high: number }): string {
+  return q.low === q.high ? quality(q.low) : `${quality(q.low)}–${quality(q.high)}`;
+}
+
+function PlanCard({
+  option,
+  vague,
+  selected,
+  clusterChips,
+  servingFor,
+  onSelect,
+}: {
+  option: PlanOption;
+  vague: boolean;
+  selected: boolean;
+  clusterChips: number;
+  /** What the chip estimate is sized for, or null before the lab can open an API. */
+  servingFor: string | null;
+  onSelect: () => void;
+}) {
+  const text = option.kind === "best_quality" && option.ruleOfThumb ? RULE_OF_THUMB_TEXT : PLAN_TEXT[option.kind];
+  const short = option.chipsToServe > clusterChips;
+  return (
+    <button type="button" className={`plan-card${selected ? " selected" : ""}`} aria-pressed={selected} onClick={onSelect}>
+      <span className="plan-title">
+        {text.title}
+        {option.ruleOfThumb && (
+          <span
+            className="tag"
+            title={`Without Compute-optimal scaling your lab uses the old habit of about ${RULE_OF_THUMB_TOKENS_PER_PARAM} tokens per parameter.`}
+          >
+            Rule of thumb
+          </span>
+        )}
+      </span>
+      <span className="muted small">{text.blurb}</span>
+      <span className="plan-quality">
+        Quality <strong>{qualityRange(option.quality)}</strong>
+        {vague && <span className="muted small"> (a guess)</span>}
+      </span>
+      <span className="small">
+        {vague ? "Might reach" : "Should reach"}: <Caps ids={option.capabilities} />
+      </span>
+      <dl className="facts small">
+        <dt>Size</dt>
+        <dd>
+          {count(option.spec.params)} on {count(option.spec.tokens)}
+        </dd>
+        <dt>Time</dt>
+        <dd>{months(option.months)}</dd>
+        <dt>Data</dt>
+        <dd>{money(option.dataCost)}</dd>
+        <dt title="Serving one token takes about 2 × parameters FLOPs, so bigger models serve fewer tokens per chip.">Serving</dt>
+        <dd>{count(option.tokensPerSecondPerChip)} tokens/s per chip</dd>
+      </dl>
+      {servingFor && (
+        <span className={`small ${short ? "warn" : "muted"}`}>
+          {count(option.chipsToServe)} {option.chipsToServe === 1 ? "chip" : "chips"} to serve {servingFor} (you have{" "}
+          {count(clusterChips)})
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function PlannerPanel({ frame, send }: PanelProps) {
   const { lab, field } = frame;
   const known = labKnows(field, lab);
@@ -345,61 +429,142 @@ export function PlannerPanel({ frame, send }: PanelProps) {
     (d) => d.stage === "pretraining" && (!d.unlock_technique || known.includes(d.unlock_technique)),
   );
   const [name, setName] = useState("");
+  const [mode, setMode] = useState<PlanKind | "custom">("best_quality");
+  const [budget, setBudget] = useState(3);
   const [params, setParams] = useState(1e9);
   const [tokens, setTokens] = useState(2e10);
   const [data, setData] = useState<string[]>(["web_crawl", "code", "books_papers"]);
   const [checkpointEvery, setCheckpointEvery] = useState(0.1);
 
-  const spec: RunSpec = {
-    name: name.trim() || `Model ${lab.nextModelId}`,
-    params,
-    tokens,
-    data: data.filter((d) => sources.some((s) => s.id === d)),
+  const mix = data.filter((d) => sources.some((s) => s.id === d));
+  const runName = name.trim() || `Model ${lab.nextModelId}`;
+  const view = { field, lab, cash: frame.cash };
+  const plan = planOptions(view, content, {
+    budgetMonths: budget,
+    data: mix,
     checkpointEvery,
-    baseModelId: null,
-  };
-  const preview = previewRun({ field, lab, cash: frame.cash }, content, spec);
+    name: runName,
+    year: frame.date.year + (frame.date.month - 1) / 12,
+  });
+  const chosen = mode === "custom" ? undefined : plan?.options.find((o) => o.kind === mode);
+  const custom = !chosen;
+  const spec: RunSpec = chosen ? chosen.spec : { name: runName, params, tokens, data: mix, checkpointEvery, baseModelId: null };
+  const preview = previewRun(view, content, spec);
   const best = bestQuality(lab);
+  const clusterChips = chipCount(lab.cluster);
+  const apiPossible = lab.api.modelId !== null || known.includes(API_UNLOCK_TECHNIQUE);
+  const servingFor = !apiPossible
+    ? null
+    : plan?.ownDemand
+      ? "your API demand"
+      : `${percent(SERVING_REFERENCE_SHARE)} of today's API market`;
 
   const toggle = (id: string) => setData((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+  const openCustom = () => {
+    if (chosen) {
+      setParams(chosen.spec.params);
+      setTokens(chosen.spec.tokens);
+    }
+    setMode("custom");
+  };
+
+  let advice: string;
+  if (!plan) advice = "Buy chips to see what your training budget can buy.";
+  else if (plan.knowledge === "optimal")
+    advice = `Compute-optimal scaling adds about ${quality(plan.optimalGain)} quality to Best quality over the old rule of thumb.`;
+  else if (plan.knowledge === "curve")
+    advice = `Researching Compute-optimal scaling would find the best split: about ${quality(plan.optimalGain)} more quality than Biggest model.`;
+  else advice = "Quality is a guess until your lab knows Scaling laws. Compute-optimal scaling would find the best split of size and data.";
 
   return (
     <Panel
       title="Plan a base model"
-      hint="Pretraining builds a base model. Compute is 6 × parameters × tokens. What the planner can predict depends on what your lab knows."
+      hint="Pretraining builds a base model. Choose how long to train, then how to spend that compute. Compute is 6 × parameters × tokens."
     >
+      <div className="plan-top">
+        <label className="field">
+          <span>Name</span>
+          <input value={name} placeholder={`Model ${lab.nextModelId}`} maxLength={40} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="slider" title="Months of your cluster's training share this run may use.">
+          <span>
+            Training budget <strong>{budget === 1 ? "1 month" : `${budget} months`}</strong>
+            {plan && <span className="muted"> · {sci(plan.flops)} FLOPs</span>}
+          </span>
+          <input
+            type="range"
+            min={MIN_BUDGET_MONTHS}
+            max={MAX_BUDGET_MONTHS}
+            value={budget}
+            onChange={(e) => setBudget(Number(e.target.value))}
+            aria-label="Training budget in months"
+          />
+        </label>
+      </div>
+
+      {plan && (
+        <div className="plan-cards" role="group" aria-label="Plan options">
+          {plan.options.map((o) => (
+            <PlanCard
+              key={o.kind}
+              option={o}
+              vague={plan.knowledge === "vague"}
+              selected={mode === o.kind}
+              clusterChips={clusterChips}
+              servingFor={servingFor}
+              onSelect={() => setMode(o.kind)}
+            />
+          ))}
+        </div>
+      )}
+      <p className="plan-advice small">
+        {advice}{" "}
+        {plan && (
+          <button type="button" className="link" onClick={custom ? () => setMode("best_quality") : openCustom}>
+            {custom ? "Back to the plans" : "Custom size"}
+          </button>
+        )}
+      </p>
+
       <div className="planner">
         <div className="planner-form">
-          <label className="field">
-            <span>Name</span>
-            <input value={name} placeholder={`Model ${lab.nextModelId}`} maxLength={40} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <LogSlider
-            label="Parameters"
-            value={params}
-            min={6}
-            max={13}
-            onChange={setParams}
-            hint="N: how big the model is. Bigger models learn more from each token but cost more to train and to serve."
-          />
-          <LogSlider
-            label="Tokens"
-            value={tokens}
-            min={8}
-            max={15}
-            onChange={setTokens}
-            hint="D: how much text the model trains on."
-          />
+          {custom && (
+            <>
+              <LogSlider
+                label="Parameters"
+                value={params}
+                min={6}
+                max={13}
+                onChange={setParams}
+                hint="N: how big the model is. Bigger models learn more from each token but cost more to train and to serve."
+              />
+              <LogSlider
+                label="Tokens"
+                value={tokens}
+                min={8}
+                max={15}
+                onChange={setTokens}
+                hint="D: how much text the model trains on."
+              />
+            </>
+          )}
           <fieldset className="field">
             <legend>Data mix</legend>
             {sources.map((s) => (
-              <label key={s.id} className="check" title={`${count(s.tokens)} tokens · quality ${percent(s.quality)} · $${s.cost_per_million_tokens} per million tokens`}>
+              <label
+                key={s.id}
+                className="check"
+                title={`${count(s.tokens)} tokens · quality ${percent(s.quality)} · $${s.cost_per_million_tokens} per million tokens`}
+              >
                 <input type="checkbox" checked={data.includes(s.id)} onChange={() => toggle(s.id)} />
                 {s.name}
               </label>
             ))}
           </fieldset>
-          <label className="field" title="If a loss spike hits, the run rolls back to the last checkpoint. Frequent checkpoints cost a little speed.">
+          <label
+            className="field"
+            title="If a loss spike hits, the run rolls back to the last checkpoint. Frequent checkpoints cost a little speed."
+          >
             <span>Checkpoint every</span>
             <select value={checkpointEvery} onChange={(e) => setCheckpointEvery(Number(e.target.value))}>
               {CHECKPOINTS.map((c) => (
@@ -436,21 +601,22 @@ export function PlannerPanel({ frame, send }: PanelProps) {
               <p>
                 Expected to do: <Caps ids={preview.capabilities ?? []} />
               </p>
-              {preview.suggestion ? (
-                <p className="suggest">
-                  Best use of this compute: {count(preview.suggestion.params)} parameters on {count(preview.suggestion.tokens)} tokens.{" "}
-                  <button
-                    onClick={() => {
-                      setParams(preview.suggestion!.params);
-                      setTokens(preview.suggestion!.tokens);
-                    }}
-                  >
-                    Use it
-                  </button>
-                </p>
-              ) : (
-                <p className="muted small">Research Compute-optimal scaling to get the best balance of size and data.</p>
-              )}
+              {custom &&
+                (preview.suggestion ? (
+                  <p className="suggest">
+                    Best use of this compute: {count(preview.suggestion.params)} parameters on {count(preview.suggestion.tokens)} tokens.{" "}
+                    <button
+                      onClick={() => {
+                        setParams(Number(preview.suggestion!.params.toPrecision(2)));
+                        setTokens(Number(preview.suggestion!.tokens.toPrecision(2)));
+                      }}
+                    >
+                      Use it
+                    </button>
+                  </p>
+                ) : (
+                  <p className="muted small">Research Compute-optimal scaling to get the best balance of size and data.</p>
+                ))}
             </>
           )}
           {preview.warnings.map((w) => (
