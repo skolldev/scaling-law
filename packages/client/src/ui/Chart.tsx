@@ -1,6 +1,8 @@
+import { t } from "../strings/index.js";
+
 /**
  * The live quality curve: quality score against share of the run done.
- * A plain SVG chart; the real interface gets a charting library in M2.
+ * A plain SVG chart; a charting library may replace it later in M2.
  */
 export interface CurvePoint {
   progress: number;
@@ -33,24 +35,24 @@ export function QualityChart({ actual = [], planned, best, height = 170, label }
 
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className="grid" />
-          <text x={PAD.left - 6} y={y(t) + 4} className="axis" textAnchor="end">
-            {t}
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(tick)} y2={y(tick)} className="grid" />
+          <text x={PAD.left - 6} y={y(tick) + 4} className="axis" textAnchor="end">
+            {tick}
           </text>
         </g>
       ))}
       {[0, 0.5, 1].map((p) => (
         <text key={p} x={x(p)} y={height - 6} className="axis" textAnchor="middle">
-          {Math.round(p * 100)}%
+          {t("chart.percent", { percent: Math.round(p * 100) })}
         </text>
       ))}
       {best !== undefined && best > 0 && (
         <g>
           <line x1={PAD.left} x2={W - PAD.right} y1={y(best)} y2={y(best)} className="best" />
           <text x={W - PAD.right} y={y(best) - 4} className="axis" textAnchor="end">
-            best so far
+            {t("chart.bestSoFar")}
           </text>
         </g>
       )}

@@ -68,6 +68,17 @@ export const ROLE_COLOR: Record<Role, number> = {
   go_to_market: 0x6aa84f,
 };
 
+/**
+ * Rack stripe per chip generation, oldest to newest: cool and muted for old
+ * chips, warmer and brighter for new ones. Newer chips than the list repeat
+ * its last colour.
+ */
+export const CHIP_GENERATION = [0x8a96ab, 0x6fa8d6, 0x4fbfc4, 0x63cf8f, 0xa3dc63, 0xf0cf4f, 0xf29e4c] as const;
+
+export function chipGenerationColor(index: number): number {
+  return CHIP_GENERATION[Math.max(0, Math.min(CHIP_GENERATION.length - 1, index))] as number;
+}
+
 export const ACCESSORY_COLOR = [0, 0x2b2f3a, 0xe63946, 0x2a9d8f] as const;
 
 export function hex(color: number): string {

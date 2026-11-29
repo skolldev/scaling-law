@@ -2,7 +2,7 @@
 
 A building tycoon about running an AI lab from 2011 onward: build the office and the datacenter, hire people, research techniques, train models and sell them. Design: [docs/llm-lab-gdd.md](docs/llm-lab-gdd.md). Plan: [docs/milestone-plan.md](docs/milestone-plan.md).
 
-Current milestone: **M2 Vertical slice** ([plan](docs/m2-plan.md)). Until step 1 merges the two pages, the training-run loop is playable in a plain debug interface at `prototype.html` (start 2017, plan and train runs, research, buy chips, sell an API, race one rival). The main page is still the M0 art style test: an office and a datacenter room with generated staff.
+Current milestone: **M2 Vertical slice** ([plan](docs/m2-plan.md)). The main page is the game: start in 2017, hire, research, buy chips, plan and train runs, sell an API and race one rival, with the office and datacenter map on screen. The map is still the fixed M0 layout, but staff sit at their desks and racks light up with the chips you own. `prototype.html` shows the same panels in plain columns, as a debug view.
 
 ## Quick start
 
@@ -11,7 +11,7 @@ Needs Node 22 or later and pnpm 10 (`corepack enable` sets up pnpm).
 ```sh
 pnpm install
 pnpm check        # typecheck, validate data, run tests, build the web client
-pnpm dev          # art style test at http://localhost:5180, prototype at http://localhost:5180/prototype.html
+pnpm dev          # the game at http://localhost:5180, debug view at http://localhost:5180/prototype.html
 ```
 
 Controls: Space pauses, 1 / 2 / 3 set 1× / 2× / 4×, F5 quick-saves, F9 quick-loads. Scroll to zoom, drag to pan.
@@ -28,7 +28,7 @@ Controls: Space pauses, 1 / 2 / 3 set 1× / 2× / 4×, F5 quick-saves, F9 quick-
 | `pnpm headless --ticks 50000` | Run the sim without a client. See `tools/src/headless.ts` for options |
 | `pnpm bot:historical` | Run the historical bot (follows the real compute curve) and print the year each capability unlocks |
 | `pnpm calibration` | Print the loss and quality table for the historical frontier (gate G0). `--csv out.csv` for a spreadsheet |
-| `pnpm e2e` | Check that Chromium and Firefox produce the same saves as Node, and smoke-test the prototype page (needs `pnpm exec playwright install chromium firefox` once) |
+| `pnpm e2e` | Check that Chromium and Firefox produce the same saves as Node, and smoke-test the game and prototype pages (needs `pnpm exec playwright install chromium firefox` once) |
 | `pnpm desktop:start` | Build the client and run it in Electron |
 | `pnpm desktop:dev` | Electron pointed at the running `pnpm dev` server |
 | `pnpm desktop:dist` | Package a desktop build for this OS into `packages/desktop/release/` |

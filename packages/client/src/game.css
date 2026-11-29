@@ -1,0 +1,383 @@
+/* Game page layout: the map fills the window, the bars and docks float over
+   it as cream panels with an ink border (docs/style-guide.md, Interface).
+   Panel internals come from src/ui/ui.css. */
+:root {
+  --shadow: 0 1px 0 rgba(43, 47, 58, 0.08), 0 8px 24px rgba(20, 22, 28, 0.28);
+  --gap: 12px;
+  --dock-left: min(340px, 42vw);
+  --dock-right: min(460px, 46vw);
+  --night: #23262f;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--night);
+}
+
+.game {
+  position: relative;
+  height: 100%;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+.map canvas {
+  display: block;
+  touch-action: none;
+}
+
+.game-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+}
+
+/* ------------------------------------------------------------ top bar */
+
+.top {
+  position: absolute;
+  top: var(--gap);
+  left: var(--gap);
+  right: var(--gap);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.top > * {
+  pointer-events: auto;
+}
+
+.game .topbar {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 6px 10px 6px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.game .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.game .topbar .date {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.game .speeds {
+  display: flex;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.game .speeds button {
+  min-width: 38px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.game .speeds button + button {
+  border-left: 2px solid var(--ink);
+}
+
+.game .speeds button.on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.game .cash {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.game .cash.bad {
+  color: var(--bad);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.banners {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.banner {
+  pointer-events: auto;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.banner.quiet {
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+.banner.bad {
+  background: var(--bad-tint);
+  border-color: var(--bad);
+}
+
+/* ------------------------------------------------------------ docks */
+
+.dock {
+  position: absolute;
+  z-index: 2;
+  top: var(--dock-top, 72px);
+  bottom: var(--gap);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.dock.left {
+  left: var(--gap);
+  width: var(--dock-left);
+}
+
+.dock.right {
+  right: var(--gap);
+  width: var(--dock-right);
+}
+
+.dock.closed {
+  width: auto;
+  bottom: auto;
+}
+
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--paper-2);
+}
+
+.dock.closed .dock-head {
+  border-bottom: 0;
+}
+
+.dock-title {
+  flex: 1;
+  margin: 0 4px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.dock-toggle {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  border: 2px solid var(--ink);
+}
+
+.dock-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Panels inside a dock are sections of it, not cards of their own. */
+.dock .panel {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.dock-empty {
+  padding: 16px 14px;
+  margin: 0;
+}
+
+.tabs {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+}
+
+.tabs button {
+  position: relative;
+  border: 2px solid transparent;
+  background: transparent;
+  font-weight: 700;
+  padding: 3px 12px;
+}
+
+.tabs button:hover:not(.on) {
+  border-color: var(--line);
+}
+
+.tabs button.on {
+  background: var(--paper);
+  border-color: var(--ink);
+}
+
+.tabs .badge,
+.tabs .pulse {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+}
+
+.tabs .badge {
+  background: var(--amber);
+}
+
+.tabs .pulse {
+  background: var(--good);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs .pulse {
+    animation: none;
+  }
+}
+
+/* The planner and plan cards were laid out for a wide column; the dock is narrow. */
+.dock .plan-cards,
+.dock .planner,
+.dock .plan-top {
+  grid-template-columns: 1fr;
+}
+
+.dock .plan-card .facts {
+  grid-template-columns: auto 1fr auto 1fr;
+}
+
+/* ------------------------------------------------------------ log */
+
+.feed {
+  position: absolute;
+  z-index: 2;
+  bottom: var(--gap);
+  max-height: 30vh;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.feed.expanded {
+  max-height: 55vh;
+}
+
+.feed-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.feed h2 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+
+.feed p {
+  margin: 0;
+}
+
+.feed ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feed li.good {
+  color: var(--accent-ink);
+}
+
+.feed li.bad {
+  color: var(--bad);
+}
+
+/* Narrow windows: docks take the full width in turn, the log goes under them. */
+@media (max-width: 900px) {
+  :root {
+    --dock-left: calc(100vw - var(--gap) * 2);
+    --dock-right: calc(100vw - var(--gap) * 2);
+  }
+  .dock.open.left ~ .dock.open.right {
+    top: 50%;
+  }
+  .dock.open.left:has(~ .dock.open.right) {
+    bottom: calc(50% + var(--gap));
+  }
+  .feed {
+    max-height: 20vh;
+  }
+}

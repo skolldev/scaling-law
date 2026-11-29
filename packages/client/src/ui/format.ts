@@ -1,6 +1,21 @@
-/** Display formatting for the prototype interface. Locale formatting is fine here: this is the view. */
+import { t, type StringKey } from "../strings/index.js";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/**
+ * Display formatting for the game interface. Locale formatting is fine here:
+ * this is the view. Words come from the string table; the number suffixes
+ * (K, M, B, T) are a number format and move to Intl compact notation when the
+ * game is translated.
+ */
+
+const MONTH_KEYS: StringKey[] = [
+  "month.jan", "month.feb", "month.mar", "month.apr", "month.may", "month.jun",
+  "month.jul", "month.aug", "month.sep", "month.oct", "month.nov", "month.dec",
+];
+
+/** Short month name, 1-based month in. */
+export function shortMonth(month: number): string {
+  return t(MONTH_KEYS[(((month - 1) % 12) + 12) % 12] as StringKey);
+}
 
 const dollarsFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -54,12 +69,15 @@ export function quality(q: number): string {
 /** Month index (year * 12 + month) to "Mar 2018". */
 export function monthName(index: number): string {
   const i = Math.floor(index);
-  return `${MONTHS[((i % 12) + 12) % 12]} ${Math.floor(i / 12)}`;
+  return t("format.monthYear", { month: shortMonth((i % 12) + 1), year: Math.floor(i / 12) });
 }
 
 export function months(m: number): string {
-  if (m < 1) return `${Math.max(1, Math.round(m * 30))} days`;
-  return `${m.toFixed(1)} months`;
+  if (m < 1) {
+    const days = Math.max(1, Math.round(m * 30));
+    return t("format.days", { count: days });
+  }
+  return t("format.months", { n: m.toFixed(1) });
 }
 
 export function percent(x: number): string {
@@ -73,4 +91,3 @@ export function share(x: number): string {
   return percent(x);
 }
 
-export { MONTHS };

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   API_REQUIRED_CAPABILITY,
   API_UNLOCK_TECHNIQUE,
@@ -35,16 +35,17 @@ import {
   type RunSpec,
 } from "@scaling-law/sim";
 import type { Frame } from "../sim/protocol.js";
+import { t, type StringKey } from "../strings/index.js";
 import { QualityChart } from "./Chart.js";
 import { content } from "./content.js";
-import { INCIDENT_TEXT, payoffText, payoffTime, reportLines } from "./describe.js";
+import { incidentText, list, payoffText, payoffTime, reportLines } from "./describe.js";
 import { centsPerBillion, count, dollarsPerMillion, money, monthName, months, percent, pricePerM, quality, sci } from "./format.js";
 
 export type Send = (command: Command) => void;
 
 /**
- * The planner's settings. They live in the Prototype so the Research panel
- * can price its quality tags against the run the player is planning.
+ * The planner's settings. They live in the page so the Research panel can
+ * price its quality tags against the run the player is planning.
  */
 export interface PlannerDraft {
   budget: number;
@@ -78,11 +79,10 @@ interface PanelProps {
   send: Send;
 }
 
-const techniqueName = (id: string) => content.techniques.find((t) => t.id === id)?.name ?? id;
+const techniqueName = (id: string) => content.techniques.find((x) => x.id === id)?.name ?? id;
 const capabilityName = (id: string) => content.capabilities.find((c) => c.id === id)?.name ?? id;
 const chipName = (id: string) => content.chips.find((c) => c.id === id)?.name ?? id;
 const API_TECHNIQUE_NAME = techniqueName(API_UNLOCK_TECHNIQUE);
-const FLOPS_HINT = "FLOPs are floating-point operations, the unit of compute. FLOP/s is compute per second.";
 
 /** Month index of the frame's date, for comparisons with lab month stamps. */
 function nowMonth(frame: Frame): number {
@@ -94,7 +94,11 @@ export function Panel({ title, hint, children, className = "" }: { title: string
     <section className={`panel ${className}`} aria-label={title}>
       <h2 title={hint}>
         {title}
-        {hint && <span className="hint" aria-hidden="true">?</span>}
+        {hint && (
+          <span className="hint" aria-hidden="true">
+            ?
+          </span>
+        )}
       </h2>
       {children}
     </section>
@@ -102,7 +106,7 @@ export function Panel({ title, hint, children, className = "" }: { title: string
 }
 
 function Caps({ ids }: { ids: readonly string[] }) {
-  if (ids.length === 0) return <span className="muted">none</span>;
+  if (ids.length === 0) return <span className="muted">{t("caps.none")}</span>;
   return (
     <span className="caps">
       {ids.map((id) => (
@@ -117,35 +121,37 @@ function Caps({ ids }: { ids: readonly string[] }) {
 // ---------------------------------------------------------------- Staff
 
 const HIREABLE: Role[] = ["researcher", "ml_engineer", "infra_engineer", "data_specialist", "product"];
-const ROLE_HINT: Record<string, string> = {
-  researcher: "Researchers find techniques: 8 research points a month.",
-  ml_engineer: "ML engineers help research: 3 points a month.",
-  infra_engineer: "Infra engineers repair failed nodes faster.",
-  data_specialist: "Data specialists catch data bugs before they spoil a run.",
-  product: "Product staff do not affect the prototype yet.",
+const ROLE_HINT: Partial<Record<Role, StringKey>> = {
+  researcher: "people.hint.researcher",
+  ml_engineer: "people.hint.ml_engineer",
+  infra_engineer: "people.hint.infra_engineer",
+  data_specialist: "people.hint.data_specialist",
+  product: "people.hint.product",
 };
 
 export function StaffPanel({ frame, send }: PanelProps) {
   return (
-    <Panel title="People" hint="Salaries are paid every month.">
+    <Panel title={t("people.title")} hint={t("people.hint")}>
       <table className="rows">
         <tbody>
           {HIREABLE.map((role) => {
             const people = frame.staff.filter((p) => p.role === role);
             const last = people[people.length - 1];
+            const roleName = ROLE_INFO[role].name;
+            const hint = ROLE_HINT[role];
             return (
-              <tr key={role} title={ROLE_HINT[role]}>
-                <td>{ROLE_INFO[role].name}</td>
+              <tr key={role} title={hint ? t(hint) : undefined}>
+                <td>{roleName}</td>
                 <td className="num">{people.length}</td>
-                <td className="num muted">{money(ROLE_INFO[role].annualSalary)}/yr</td>
+                <td className="num muted">{t("people.salary", { salary: money(ROLE_INFO[role].annualSalary) })}</td>
                 <td className="actions">
-                  <button onClick={() => send({ type: "hire", role })} aria-label={`Hire one more ${ROLE_INFO[role].name}`}>
-                    Hire
+                  <button onClick={() => send({ type: "hire", role })} aria-label={t("people.hireOne", { role: roleName })}>
+                    {t("people.hire")}
                   </button>
                   <button
                     disabled={!last}
                     onClick={() => last && send({ type: "fire", staffId: last.id })}
-                    aria-label={`Let one ${ROLE_INFO[role].name} go`}
+                    aria-label={t("people.fireOne", { role: roleName })}
                   >
                     −
                   </button>
@@ -162,7 +168,7 @@ export function StaffPanel({ frame, send }: PanelProps) {
 // ---------------------------------------------------------------- Research
 
 function Payoff({ tags }: { tags: readonly PayoffTag[] }) {
-  const chips = tags.map((t) => payoffText(t, content)).filter((t): t is string => t !== null);
+  const chips = tags.map((x) => payoffText(x, content)).filter((x): x is string => x !== null);
   const time = payoffTime(tags);
   return (
     <span className="payoff">
@@ -190,11 +196,11 @@ function usePayoffs(frame: Frame, draft: PlannerDraft, ids: readonly string[]): 
   const settings = planSettings(frame, draft);
   const known = labKnows(field, lab);
   const qualityKey = JSON.stringify([ids, known, settings.budgetMonths, settings.data, settings.checkpointEvery, lab.cluster, lab.run !== null, lab.postRun !== null, frame.date.year]);
-  const quality = useMemo(() => {
+  const qualityTags = useMemo(() => {
     const out = new Map<string, PayoffTag[]>();
     for (const id of ids) {
       const tags = researchPayoff({ field, lab, cash: frame.cash }, content, id, { plan: settings, nowMonth: 0, pointsPerMonth: 0 });
-      out.set(id, tags.filter((t) => t.kind === "quality"));
+      out.set(id, tags.filter((x) => x.kind === "quality"));
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on qualityKey
@@ -204,7 +210,7 @@ function usePayoffs(frame: Frame, draft: PlannerDraft, ids: readonly string[]): 
   const out = new Map<string, PayoffTag[]>();
   for (const id of ids) {
     const rest = researchPayoff({ field, lab, cash: frame.cash }, content, id, { plan: null, nowMonth: now, pointsPerMonth: points });
-    out.set(id, [...(quality.get(id) ?? []), ...rest]);
+    out.set(id, [...(qualityTags.get(id) ?? []), ...rest]);
   }
   return out;
 }
@@ -216,33 +222,27 @@ export function ResearchPanel({ frame, send, draft }: PanelProps & { draft: Plan
   const points = researchPointsPerMonth(frame.staff);
   const year = frame.date.year;
   const available = content.techniques
-    .filter((t) => canResearch(t, known) && !queued.has(t.id))
+    .filter((x) => canResearch(x, known) && !queued.has(x.id))
     .sort((a, b) => a.field_year - b.field_year || a.name.localeCompare(b.name));
-  const payoffs = usePayoffs(frame, draft, [...lab.research.queue.map((q) => q.technique), ...available.map((t) => t.id)]);
+  const payoffs = usePayoffs(frame, draft, [...lab.research.queue.map((q) => q.technique), ...available.map((x) => x.id)]);
 
   return (
-    <Panel
-      title="Research"
-      hint="Every technique goes public in January of its field year. Research gets your lab there first."
-    >
-      <p className="muted small">{points} research points a month.</p>
+    <Panel title={t("research.title")} hint={t("research.hint")}>
+      <p className="muted small">{t("research.points", { count: points })}</p>
       {lab.secret.length > 0 && (
         <>
-          <h3>Your secrets</h3>
+          <h3>{t("research.secrets")}</h3>
           <ul className="list">
             {lab.secret.map((id) => {
-              const t = content.techniques.find((x) => x.id === id);
+              const tech = content.techniques.find((x) => x.id === id);
               return (
                 <li key={id}>
                   <span>
                     {techniqueName(id)}
-                    {t && <span className="muted small"> · public in {Math.max(t.field_year, year)}</span>}
+                    {tech && <span className="muted small">{t("research.publicIn", { year: Math.max(tech.field_year, year) })}</span>}
                   </span>
-                  <button
-                    onClick={() => send({ type: "publishTechnique", technique: id })}
-                    title="Publishing earns reputation, which raises your valuation. Every rival gets the technique."
-                  >
-                    Publish
+                  <button onClick={() => send({ type: "publishTechnique", technique: id })} title={t("research.publishHint")}>
+                    {t("research.publish")}
                   </button>
                 </li>
               );
@@ -252,22 +252,25 @@ export function ResearchPanel({ frame, send, draft }: PanelProps & { draft: Plan
       )}
       {lab.research.queue.length > 0 && (
         <>
-          <h3>Queue</h3>
+          <h3>{t("research.queue")}</h3>
           <ul className="list">
             {lab.research.queue.map((q) => {
-              const t = content.techniques.find((x) => x.id === q.technique);
-              const blocked = t && !canResearch(t, known);
+              const tech = content.techniques.find((x) => x.id === q.technique);
+              const blocked = tech && !canResearch(tech, known);
               return (
                 <li key={q.technique}>
                   <span className="grow">
                     {techniqueName(q.technique)}
-                    {blocked && <span className="muted small"> · waiting for prerequisites</span>}
+                    {blocked && <span className="muted small">{t("research.waiting")}</span>}
                     <span className="bar">
-                      <span style={{ width: percent(t ? Math.min(1, q.points / t.research_cost) : 0) }} />
+                      <span style={{ width: percent(tech ? Math.min(1, q.points / tech.research_cost) : 0) }} />
                     </span>
                     <Payoff tags={payoffs.get(q.technique) ?? []} />
                   </span>
-                  <button onClick={() => send({ type: "cancelResearch", technique: q.technique })} aria-label="Cancel">
+                  <button
+                    onClick={() => send({ type: "cancelResearch", technique: q.technique })}
+                    aria-label={t("research.cancel", { technique: techniqueName(q.technique) })}
+                  >
                     ×
                   </button>
                 </li>
@@ -276,19 +279,21 @@ export function ResearchPanel({ frame, send, draft }: PanelProps & { draft: Plan
           </ul>
         </>
       )}
-      <h3>Can research now</h3>
+      <h3>{t("research.available")}</h3>
       <ul className="list scroll">
-        {available.map((t) => (
-          <li key={t.id} title={t.unlocks}>
+        {available.map((x) => (
+          <li key={x.id} title={x.unlocks}>
             <span className="grow">
-              {t.name}
+              {x.name}
               <span className="muted small">
-                {" "}
-                · {t.research_cost} pts · {points > 0 ? months(t.research_cost / points) : "no researchers"}
+                {t("research.cost", {
+                  points: x.research_cost,
+                  time: points > 0 ? months(x.research_cost / points) : t("research.noResearchers"),
+                })}
               </span>
-              <Payoff tags={payoffs.get(t.id) ?? []} />
+              <Payoff tags={payoffs.get(x.id) ?? []} />
             </span>
-            <button onClick={() => send({ type: "queueResearch", technique: t.id })}>Queue</button>
+            <button onClick={() => send({ type: "queueResearch", technique: x.id })}>{t("research.queueButton")}</button>
           </li>
         ))}
       </ul>
@@ -307,35 +312,33 @@ export function ComputePanel({ frame, send }: PanelProps) {
   const peak = clusterPeakFlops(content, lab.cluster);
 
   return (
-    <Panel title="Compute" hint="One cluster. The slider splits it between training and serving the API.">
+    <Panel title={t("compute.title")} hint={t("compute.hint")}>
       <div className="stat-row">
         <div>
           <div className="stat">{sci(peak)}</div>
-          <div className="muted small" title={FLOPS_HINT}>
-            peak FLOP/s
+          <div className="muted small" title={t("hint.flops")}>
+            {t("compute.peak")}
           </div>
         </div>
         <div>
           <div className="stat">{chipCount(lab.cluster)}</div>
-          <div className="muted small">chips</div>
+          <div className="muted small">{t("compute.chips")}</div>
         </div>
         <div>
           <div className="stat">{money(lab.finance.lastMonth.compute)}</div>
-          <div className="muted small">power and upkeep last month</div>
+          <div className="muted small">{t("compute.upkeep")}</div>
         </div>
       </div>
 
       <label className="slider">
-        <span>
-          Train {percent(lab.cluster.trainShare)} · Serve {percent(1 - lab.cluster.trainShare)}
-        </span>
+        <span>{t("compute.split", { train: percent(lab.cluster.trainShare), serve: percent(1 - lab.cluster.trainShare) })}</span>
         <input
           type="range"
           min={0}
           max={100}
           value={Math.round(lab.cluster.trainShare * 100)}
           onChange={(e) => send({ type: "setTrainShare", share: Number(e.target.value) / 100 })}
-          aria-label="Share of the cluster used for training"
+          aria-label={t("compute.splitLabel")}
         />
       </label>
 
@@ -349,9 +352,9 @@ export function ComputePanel({ frame, send }: PanelProps) {
                 <td className="actions">
                   <button
                     onClick={() => send({ type: "sellChips", chip: s.chip, count: Math.min(s.count, n) })}
-                    title={`Sells at ${percent(RESALE_SHARE)} of the price`}
+                    title={t("compute.sellHint", { share: percent(RESALE_SHARE) })}
                   >
-                    Sell {Math.min(s.count, n)}
+                    {t("compute.sell", { count: Math.min(s.count, n) })}
                   </button>
                 </td>
               </tr>
@@ -361,10 +364,10 @@ export function ComputePanel({ frame, send }: PanelProps) {
       )}
 
       <div className="buy">
-        <select value={selected?.id ?? ""} onChange={(e) => setChip(e.target.value)} aria-label="Chip to buy">
+        <select value={selected?.id ?? ""} onChange={(e) => setChip(e.target.value)} aria-label={t("compute.chipLabel")}>
           {onSale.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} · {c.tflops} TFLOP/s · ${c.price.toLocaleString("en-US")}
+              {t("compute.chipOption", { name: c.name, tflops: c.tflops, price: money(c.price * 100) })}
             </option>
           ))}
         </select>
@@ -373,13 +376,10 @@ export function ComputePanel({ frame, send }: PanelProps) {
           min={1}
           value={n}
           onChange={(e) => setN(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
-          aria-label="How many chips"
+          aria-label={t("compute.countLabel")}
         />
-        <button
-          disabled={!selected}
-          onClick={() => selected && send({ type: "buyChips", chip: selected.id, count: n })}
-        >
-          Buy for {selected ? money(selected.price * n * 100) : "…"}
+        <button disabled={!selected} onClick={() => selected && send({ type: "buyChips", chip: selected.id, count: n })}>
+          {t("compute.buy", { price: selected ? money(selected.price * n * 100) : "…" })}
         </button>
       </div>
     </Panel>
@@ -422,27 +422,24 @@ function LogSlider({
   );
 }
 
-const VERDICT_TEXT = {
-  unknown: "No idea yet. Train something, then you will have a model to compare against.",
-  better: "Your researchers think this will probably beat your best model.",
-  similar: "Hard to say. It might come out about the same as your best model.",
-  worse: "Your researchers think this will probably be weaker than your best model.",
-} as const;
+const VERDICT_KEY = {
+  unknown: "planner.verdict.unknown",
+  better: "planner.verdict.better",
+  similar: "planner.verdict.similar",
+  worse: "planner.verdict.worse",
+} as const satisfies Record<string, StringKey>;
 
-const PLAN_TEXT: Record<PlanKind, { title: string; blurb: string }> = {
-  best_quality: { title: "Best quality", blurb: "The split of size and data that scores best." },
-  cheap_to_serve: { title: "Cheap to serve", blurb: "A quarter of the size on four times the data." },
-  quick_test: { title: "Quick test", blurb: "A quarter of the budget. Done sooner, lower quality." },
+const PLAN_KEY: Record<PlanKind, { title: StringKey; blurb: StringKey }> = {
+  best_quality: { title: "plan.best_quality.title", blurb: "plan.best_quality.blurb" },
+  cheap_to_serve: { title: "plan.cheap_to_serve.title", blurb: "plan.cheap_to_serve.blurb" },
+  quick_test: { title: "plan.quick_test.title", blurb: "plan.quick_test.blurb" },
 };
 
 /** Before Compute-optimal scaling the first plan is the lab's old habit, not the best split. */
-const RULE_OF_THUMB_TEXT = {
-  title: "Biggest model",
-  blurb: `Your lab's habit: as many parameters as the budget allows, about ${RULE_OF_THUMB_TOKENS_PER_PARAM} tokens each.`,
-};
+const RULE_OF_THUMB_KEY = { title: "plan.ruleOfThumb.title", blurb: "plan.ruleOfThumb.blurb" } as const;
 
 function qualityRange(q: { low: number; high: number }): string {
-  return q.low === q.high ? quality(q.low) : `${quality(q.low)}–${quality(q.high)}`;
+  return q.low === q.high ? quality(q.low) : t("planner.qualityRange", { low: quality(q.low), high: quality(q.high) });
 }
 
 function PlanCard({
@@ -461,45 +458,45 @@ function PlanCard({
   servingFor: string | null;
   onSelect: () => void;
 }) {
-  const text = option.kind === "best_quality" && option.ruleOfThumb ? RULE_OF_THUMB_TEXT : PLAN_TEXT[option.kind];
+  const keys = option.kind === "best_quality" && option.ruleOfThumb ? RULE_OF_THUMB_KEY : PLAN_KEY[option.kind];
   const short = option.chipsToServe > clusterChips;
+  const perParam = { perParam: RULE_OF_THUMB_TOKENS_PER_PARAM };
   return (
     <button type="button" className={`plan-card${selected ? " selected" : ""}`} aria-pressed={selected} onClick={onSelect}>
       <span className="plan-title">
-        {text.title}
+        {t(keys.title)}
         {option.ruleOfThumb && (
-          <span
-            className="tag"
-            title={`Without Compute-optimal scaling your lab uses the old habit of about ${RULE_OF_THUMB_TOKENS_PER_PARAM} tokens per parameter.`}
-          >
-            Rule of thumb
+          <span className="tag" title={t("plan.ruleOfThumb.hint", perParam)}>
+            {t("plan.ruleOfThumb.tag")}
           </span>
         )}
       </span>
-      <span className="muted small">{text.blurb}</span>
+      <span className="muted small">{t(keys.blurb, perParam)}</span>
       <span className="plan-quality">
-        Quality <strong>{qualityRange(option.quality)}</strong>
-        {vague && <span className="muted small"> (a guess)</span>}
+        {t("plan.quality")} <strong>{qualityRange(option.quality)}</strong>
+        {vague && <span className="muted small">{t("plan.guess")}</span>}
       </span>
       <span className="small">
-        {vague ? "Might reach" : "Should reach"}: <Caps ids={option.capabilities} />
+        {vague ? t("plan.mightReach") : t("plan.shouldReach")} <Caps ids={option.capabilities} />
       </span>
       <dl className="facts small">
-        <dt>Size</dt>
-        <dd>
-          {count(option.spec.params)} on {count(option.spec.tokens)}
-        </dd>
-        <dt>Time</dt>
+        <dt>{t("plan.size")}</dt>
+        <dd>{t("plan.sizeValue", { params: count(option.spec.params), tokens: count(option.spec.tokens) })}</dd>
+        <dt>{t("plan.time")}</dt>
         <dd>{months(option.months)}</dd>
-        <dt>Data</dt>
+        <dt>{t("plan.data")}</dt>
         <dd>{money(option.dataCost)}</dd>
-        <dt title="Serving one token takes about 2 × parameters FLOPs, so bigger models serve fewer tokens per chip.">Serving</dt>
-        <dd>{count(option.tokensPerSecondPerChip)} tokens/s per chip</dd>
+        <dt title={t("plan.servingHint")}>{t("plan.serving")}</dt>
+        <dd>{t("plan.servingValue", { rate: count(option.tokensPerSecondPerChip) })}</dd>
       </dl>
       {servingFor && (
         <span className={`small ${short ? "warn" : "muted"}`}>
-          {count(option.chipsToServe)} {option.chipsToServe === 1 ? "chip" : "chips"} to serve {servingFor} (you have{" "}
-          {count(clusterChips)})
+          {t("plan.chipsToServe", {
+            count: option.chipsToServe,
+            chips: count(option.chipsToServe),
+            what: servingFor,
+            have: count(clusterChips),
+          })}
         </span>
       )}
     </button>
@@ -521,7 +518,8 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
 
   const settings = planSettings(frame, draft);
   const mix = settings.data;
-  const runName = name.trim() || `Model ${lab.nextModelId}`;
+  const defaultName = t("planner.defaultName", { id: lab.nextModelId });
+  const runName = name.trim() || defaultName;
   const view = { field, lab, cash: frame.cash };
   const plan = planOptions(view, content, { ...settings, name: runName });
   const chosen = mode === "custom" ? undefined : plan?.options.find((o) => o.kind === mode);
@@ -534,8 +532,8 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
   const servingFor = !apiPossible
     ? null
     : plan?.ownDemand
-      ? "your API demand"
-      : `${percent(SERVING_REFERENCE_SHARE)} of today's API market`;
+      ? t("planner.servingOwn")
+      : t("planner.servingMarket", { share: percent(SERVING_REFERENCE_SHARE) });
 
   const toggle = (id: string) =>
     setDraft({ ...draft, data: data.includes(id) ? data.filter((x) => x !== id) : [...data, id] });
@@ -548,27 +546,22 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
   };
 
   let advice: string;
-  if (!plan) advice = "Buy chips to see what your training budget can buy.";
-  else if (plan.knowledge === "optimal")
-    advice = `Compute-optimal scaling adds about ${quality(plan.optimalGain)} quality to Best quality over the old rule of thumb.`;
-  else if (plan.knowledge === "curve")
-    advice = `Researching Compute-optimal scaling would find the best split: about ${quality(plan.optimalGain)} more quality than Biggest model.`;
-  else advice = "Quality is a guess until your lab knows Scaling laws. Compute-optimal scaling would find the best split of size and data.";
+  if (!plan) advice = t("planner.advice.noChips");
+  else if (plan.knowledge === "optimal") advice = t("planner.advice.optimal", { gain: quality(plan.optimalGain) });
+  else if (plan.knowledge === "curve") advice = t("planner.advice.curve", { gain: quality(plan.optimalGain) });
+  else advice = t("planner.advice.vague");
 
   return (
-    <Panel
-      title="Plan a base model"
-      hint="Pretraining builds a base model. Choose how long to train, then how to spend that compute. Compute is 6 × parameters × tokens."
-    >
+    <Panel title={t("planner.title")} hint={t("planner.hint")}>
       <div className="plan-top">
         <label className="field">
-          <span>Name</span>
-          <input value={name} placeholder={`Model ${lab.nextModelId}`} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <span>{t("planner.name")}</span>
+          <input value={name} placeholder={defaultName} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </label>
-        <label className="slider" title="Months of your cluster's training share this run may use.">
+        <label className="slider" title={t("planner.budgetHint")}>
           <span>
-            Training budget <strong>{budget === 1 ? "1 month" : `${budget} months`}</strong>
-            {plan && <span className="muted"> · {sci(plan.flops)} FLOPs</span>}
+            {t("planner.budget")} <strong>{t("planner.budgetMonths", { count: budget })}</strong>
+            {plan && <span className="muted">{t("planner.budgetFlops", { flops: sci(plan.flops) })}</span>}
           </span>
           <input
             type="range"
@@ -576,13 +569,13 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
             max={MAX_BUDGET_MONTHS}
             value={budget}
             onChange={(e) => setBudget(Number(e.target.value))}
-            aria-label="Training budget in months"
+            aria-label={t("planner.budgetLabel")}
           />
         </label>
       </div>
 
       {plan && (
-        <div className="plan-cards" role="group" aria-label="Plan options">
+        <div className="plan-cards" role="group" aria-label={t("planner.options")}>
           {plan.options.map((o) => (
             <PlanCard
               key={o.kind}
@@ -600,7 +593,7 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
         {advice}{" "}
         {plan && (
           <button type="button" className="link" onClick={custom ? () => setMode("best_quality") : openCustom}>
-            {custom ? "Back to the plans" : "Custom size"}
+            {custom ? t("planner.backToPlans") : t("planner.customSize")}
           </button>
         )}
       </p>
@@ -609,46 +602,33 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
         <div className="planner-form">
           {custom && (
             <>
-              <LogSlider
-                label="Parameters"
-                value={params}
-                min={6}
-                max={13}
-                onChange={setParams}
-                hint="N: how big the model is. Bigger models learn more from each token but cost more to train and to serve."
-              />
-              <LogSlider
-                label="Tokens"
-                value={tokens}
-                min={8}
-                max={15}
-                onChange={setTokens}
-                hint="D: how much text the model trains on."
-              />
+              <LogSlider label={t("planner.params")} value={params} min={6} max={13} onChange={setParams} hint={t("planner.paramsHint")} />
+              <LogSlider label={t("planner.tokens")} value={tokens} min={8} max={15} onChange={setTokens} hint={t("planner.tokensHint")} />
             </>
           )}
           <fieldset className="field">
-            <legend>Data mix</legend>
+            <legend>{t("planner.dataMix")}</legend>
             {sources.map((s) => (
               <label
                 key={s.id}
                 className="check"
-                title={`${count(s.tokens)} tokens · quality ${percent(s.quality)} · $${s.cost_per_million_tokens} per million tokens`}
+                title={t("planner.sourceHint", {
+                  tokens: count(s.tokens),
+                  quality: percent(s.quality),
+                  price: pricePerM(s.cost_per_million_tokens * 100_000),
+                })}
               >
                 <input type="checkbox" checked={data.includes(s.id)} onChange={() => toggle(s.id)} />
                 {s.name}
               </label>
             ))}
           </fieldset>
-          <label
-            className="field"
-            title="If a loss spike hits, the run rolls back to the last checkpoint. Frequent checkpoints cost a little speed."
-          >
-            <span>Checkpoint every</span>
+          <label className="field" title={t("planner.checkpointHint")}>
+            <span>{t("planner.checkpoint")}</span>
             <select value={checkpointEvery} onChange={(e) => setCheckpointEvery(Number(e.target.value))}>
               {CHECKPOINTS.map((c) => (
                 <option key={c} value={c}>
-                  {percent(c)} of the run
+                  {t("planner.checkpointOption", { share: percent(c) })}
                 </option>
               ))}
             </select>
@@ -657,47 +637,48 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
 
         <div className="planner-preview">
           <dl className="facts">
-            <dt title={FLOPS_HINT}>Compute</dt>
-            <dd>{sci(preview.flops)} FLOPs</dd>
-            <dt>Time</dt>
-            <dd>{preview.months === null ? "no training compute" : months(preview.months)}</dd>
-            <dt>Data cost</dt>
+            <dt title={t("hint.flops")}>{t("planner.compute")}</dt>
+            <dd>{t("planner.flops", { flops: sci(preview.flops) })}</dd>
+            <dt>{t("plan.time")}</dt>
+            <dd>{preview.months === null ? t("planner.noCompute") : months(preview.months)}</dd>
+            <dt>{t("planner.dataCost")}</dt>
             <dd>{money(preview.dataCost)}</dd>
           </dl>
 
           {preview.knowledge === "vague" ? (
             <div className="verdict">
-              <p>{VERDICT_TEXT[preview.verdict]}</p>
-              <p className="muted small">Research Scaling laws to see the quality curve before you train.</p>
+              <p>{t(VERDICT_KEY[preview.verdict])}</p>
+              <p className="muted small">{t("planner.needScalingLaws")}</p>
             </div>
           ) : (
             <>
-              <QualityChart planned={preview.curve} best={best} label="Predicted quality over the run" height={150} />
+              <QualityChart planned={preview.curve} best={best} label={t("chart.predicted")} height={150} />
               <p>
-                Predicted quality <strong>{quality(preview.quality ?? 0)}</strong>
-                {best > 0 && <span className="muted"> (best so far {quality(best)})</span>}
+                {t("planner.predicted")} <strong>{quality(preview.quality ?? 0)}</strong>
+                {best > 0 && <span className="muted">{t("planner.bestSoFar", { quality: quality(best) })}</span>}
               </p>
               <p>
-                Expected to do: <Caps ids={preview.capabilities ?? []} />
+                {t("planner.expected")} <Caps ids={preview.capabilities ?? []} />
               </p>
               {custom &&
                 (preview.suggestion ? (
                   <p className="suggest">
-                    Best use of this compute: {count(preview.suggestion.params)} parameters on {count(preview.suggestion.tokens)} tokens.{" "}
+                    {t("planner.suggestion", { params: count(preview.suggestion.params), tokens: count(preview.suggestion.tokens) })}{" "}
                     <button
                       onClick={() => {
                         setParams(Number(preview.suggestion!.params.toPrecision(2)));
                         setTokens(Number(preview.suggestion!.tokens.toPrecision(2)));
                       }}
                     >
-                      Use it
+                      {t("planner.useIt")}
                     </button>
                   </p>
                 ) : (
-                  <p className="muted small">Research Compute-optimal scaling to get the best balance of size and data.</p>
+                  <p className="muted small">{t("planner.needOptimal")}</p>
                 ))}
             </>
           )}
+          {/* Warnings and problems are English text from the sim: a known gap (ADR 0016). */}
           {preview.warnings.map((w) => (
             <p key={w} className="warn small">
               {w}
@@ -705,11 +686,9 @@ export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { dr
           ))}
           {preview.problem && <p className="bad small">{preview.problem}</p>}
           <button className="primary" disabled={preview.problem !== null} onClick={() => send({ type: "startRun", spec })}>
-            Start training
+            {t("planner.start")}
           </button>
-          <p className="muted small">
-            A base model writes text and code. To make a chat model, post-train a base model from the Models list.
-          </p>
+          <p className="muted small">{t("planner.baseNote")}</p>
         </div>
       </div>
     </Panel>
@@ -725,25 +704,24 @@ export function RunPanel({ frame, send, slot }: PanelProps & { slot: RunSlot }) 
   const post = slot === "post";
   const other = runIn(lab, post ? "pretrain" : "post");
   const progress = runProgress(run);
-  const status =
-    run.pausedTicks > 0 ? "Paused: repairing a node" : run.throttle < 1 ? "Slowed down" : "Training";
+  const status = run.pausedTicks > 0 ? t("run.status.repairing") : run.throttle < 1 ? t("run.status.slowed") : t("run.status.training");
   const latest = run.samples[run.samples.length - 1];
 
   return (
     <Panel
-      title={`${post ? "Post-training" : "Training"}: ${run.spec.name}`}
-      hint={
-        post
-          ? "Post-training keeps the base model's quality and adds the skills of today's post-training techniques."
-          : "Quality rises as the model sees more tokens."
-      }
+      title={t(post ? "run.title.post" : "run.title.pretrain", { name: run.spec.name })}
+      hint={post ? t("run.hint.post") : t("run.hint.pretrain")}
       className="run"
     >
       <div className="run-head">
         <span className={`status ${run.pausedTicks > 0 || run.throttle < 1 ? "warn" : "ok"}`}>{status}</span>
-        <span>{percent(progress)} done</span>
+        <span>{t("run.done", { progress: percent(progress) })}</span>
         <span className="muted">
-          {count(run.spec.params)} params · {count(run.spec.tokens)} tokens · checkpoint at {percent(run.checkpoint / run.flopsNeeded)}
+          {t("run.facts", {
+            params: count(run.spec.params),
+            tokens: count(run.spec.tokens),
+            checkpoint: percent(run.checkpoint / run.flopsNeeded),
+          })}
         </span>
       </div>
       <span className="bar big">
@@ -751,37 +729,33 @@ export function RunPanel({ frame, send, slot }: PanelProps & { slot: RunSlot }) 
       </span>
       {other && (
         <p className="muted small">
-          Sharing the cluster with {other.spec.name}: this run gets {percent(post ? POST_TRAINING_SHARE : 1 - POST_TRAINING_SHARE)} of
-          the training compute until one of them finishes.
+          {t("run.sharing", { other: other.spec.name, share: percent(post ? POST_TRAINING_SHARE : 1 - POST_TRAINING_SHARE) })}
         </p>
       )}
       {!post && (
         <>
-          <QualityChart actual={run.samples} best={bestQuality(lab)} label="Quality so far" />
+          <QualityChart actual={run.samples} best={bestQuality(lab)} label={t("chart.soFar")} />
           <p>
-            Quality now <strong>{quality(latest?.quality ?? 0)}</strong>
+            {t("run.qualityNow")} <strong>{quality(latest?.quality ?? 0)}</strong>
           </p>
         </>
       )}
       <div className="actions">
         {!post && (
-          <button onClick={() => send({ type: "stopRun", slot })} title="Finish now with what the model has learned so far.">
-            Stop and keep
+          <button onClick={() => send({ type: "stopRun", slot })} title={t("run.stopHint")}>
+            {t("run.stop")}
           </button>
         )}
-        <button onClick={() => send({ type: "rollbackRun", slot })} title="Go back to the last checkpoint.">
-          Roll back
+        <button onClick={() => send({ type: "rollbackRun", slot })} title={t("run.rollbackHint")}>
+          {t("run.rollback")}
         </button>
         {!post && (
-          <button
-            onClick={() => send({ type: "extendRun", tokens: run.spec.tokens * 0.25, slot })}
-            title="Train on 25% more tokens. Pays for the extra data."
-          >
-            Extend +25%
+          <button onClick={() => send({ type: "extendRun", tokens: run.spec.tokens * 0.25, slot })} title={t("run.extendHint")}>
+            {t("run.extend")}
           </button>
         )}
-        <button className="danger" onClick={() => send({ type: "cancelRun", slot })} title="Throw the run away.">
-          Cancel
+        <button className="danger" onClick={() => send({ type: "cancelRun", slot })} title={t("run.cancelHint")}>
+          {t("run.cancel")}
         </button>
       </div>
       {run.incidents.length > 0 && (
@@ -791,7 +765,7 @@ export function RunPanel({ frame, send, slot }: PanelProps & { slot: RunSlot }) 
             .reverse()
             .map((i, k) => (
               <li key={k}>
-                <span className="muted small">{monthName(i.month)}</span> {INCIDENT_TEXT[i.kind]}
+                <span className="muted small">{monthName(i.month)}</span> {incidentText(i.kind)}
               </li>
             ))}
         </ul>
@@ -803,44 +777,54 @@ export function RunPanel({ frame, send, slot }: PanelProps & { slot: RunSlot }) 
 // ---------------------------------------------------------------- Models
 
 /**
- * The Post-train control for one base model: what it adds, or why it cannot
- * yet. Only the best base model explains why it has to wait, to keep the list short.
+ * The Post-train control for one base model: the button, and a note on what
+ * it adds or why it cannot yet. Only the best base model explains why it has
+ * to wait, to keep the list short. Null when there is nothing to offer.
  */
-function PostTrain({ frame, send, base, best }: PanelProps & { base: Model; best: boolean }) {
+function postTrainControl({ frame, send, base, best }: PanelProps & { base: Model; best: boolean }): { button: ReactNode; note: string | null } | null {
   const offer = postTrainingOffer({ field: frame.field, lab: frame.lab, cash: frame.cash }, content, base.id);
   if (offer.adds.length === 0 && !best) return null;
   const tunedCaps = new Set(frame.lab.models.filter((m) => m.baseModelId === base.id).flatMap((m) => m.capabilities));
   const fresh = offer.adds.filter((c) => !tunedCaps.has(c));
   if (offer.adds.length > 0 && fresh.length === 0) return null; // already post-trained with today's techniques
-  if (frame.lab.postRun?.spec.baseModelId === base.id) return <span className="post-train muted small">post-training…</span>;
+  if (frame.lab.postRun?.spec.baseModelId === base.id) return { button: null, note: t("models.postTraining") };
 
+  // offer.problem is English text from the sim: a known gap (ADR 0016).
   let reason = offer.problem;
   if (offer.adds.length === 0 && offer.next) {
-    const t = content.techniques.find((x) => x.id === offer.next!.technique);
-    const year = t && t.field_year > frame.date.year ? `public in ${t.field_year}, or research it` : "research it";
-    reason = `Needs ${t?.name ?? offer.next.technique} for ${capabilityName(offer.next.capability)} (${year}).`;
+    const tech = content.techniques.find((x) => x.id === offer.next!.technique);
+    const vars = { technique: tech?.name ?? offer.next.technique, capability: capabilityName(offer.next.capability) };
+    reason =
+      tech && tech.field_year > frame.date.year
+        ? t("models.needsTechniqueLater", { ...vars, year: tech.field_year })
+        : t("models.needsTechnique", vars);
   } else if (reason) {
-    reason = reason.charAt(0).toUpperCase() + reason.slice(1) + ".";
+    reason = t("models.problem", { problem: reason.charAt(0).toUpperCase() + reason.slice(1) });
   }
-  const time = offer.months === null ? "" : `About ${months(offer.months)}. `;
+  const adds = list(fresh.map(capabilityName));
   const title =
     offer.adds.length > 0
-      ? `Adds ${fresh.map(capabilityName).join(", ")}. ${time}${money(offer.dataCost)} of data.${reason ? ` ${reason}` : ""}`
+      ? [
+          t("models.postTrainAdds", { caps: adds }),
+          offer.months === null ? "" : t("models.postTrainTime", { time: months(offer.months) }),
+          t("models.postTrainData", { cost: money(offer.dataCost) }),
+          reason ?? "",
+        ]
+          .filter((x) => x)
+          .join(" ")
       : (reason ?? "");
-  return (
-    <span className="post-train">
+  return {
+    button: (
       <button disabled={offer.problem !== null} title={title} onClick={() => send({ type: "startRun", spec: offer.spec })}>
-        {fresh.includes("chat") ? "Make chat model" : "Post-train"}
+        {fresh.includes("chat") ? t("models.makeChat") : t("models.postTrain")}
       </button>
-      <span className="muted small">
-        {offer.adds.length > 0 ? `+ ${fresh.map(capabilityName).join(", ")}` : reason}
-      </span>
-    </span>
-  );
+    ),
+    note: offer.adds.length > 0 ? t("models.postTrainPlus", { caps: adds }) : reason,
+  };
 }
 
 function RunReportView({ model }: { model: Model }) {
-  if (!model.report) return <p className="muted small">No report: this model was trained before reports existed.</p>;
+  if (!model.report) return <p className="muted small">{t("models.noReport")}</p>;
   return (
     <ul className="report">
       {reportLines(model.report, model.baseModelId === null, content).map((l) => (
@@ -849,6 +833,61 @@ function RunReportView({ model }: { model: Model }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One model: name, quality and actions on top, facts and notes underneath. */
+function ModelCard({
+  frame,
+  send,
+  model: m,
+  best,
+  apiOpen,
+  open,
+  toggle,
+}: PanelProps & { model: Model; best: boolean; apiOpen: boolean; open: boolean; toggle: () => void }) {
+  const { lab } = frame;
+  const onApi = lab.api.modelId === m.id;
+  const servable = m.capabilities.includes(API_REQUIRED_CAPABILITY);
+  const post = m.baseModelId === null ? postTrainControl({ frame, send, base: m, best }) : null;
+  return (
+    <li className={`model${onApi ? " on" : ""}`} aria-label={m.name}>
+      <div className="model-head">
+        <span className="model-name">{m.name}</span>
+        <span className="model-quality" title={t("models.quality")}>
+          {quality(m.quality)}
+        </span>
+        <div className="model-actions">
+          {onApi ? (
+            <span className="tag on-api">{t("models.onApi")}</span>
+          ) : (
+            <button
+              disabled={!apiOpen || !servable}
+              title={
+                !apiOpen
+                  ? t("models.serveNeedsApi", { technique: API_TECHNIQUE_NAME })
+                  : servable
+                    ? t("models.serveHint")
+                    : t("models.serveNeedsFluent")
+              }
+              onClick={() => send({ type: "deployModel", modelId: m.id })}
+            >
+              {t("models.serve")}
+            </button>
+          )}
+          {post?.button}
+          <button aria-expanded={open} aria-label={t("models.reportFor", { name: m.name })} onClick={toggle}>
+            {t("models.report")}
+          </button>
+        </div>
+      </div>
+      <div className="model-facts small">
+        <span className="muted">{t("models.facts", { month: monthName(m.month), size: count(m.params) })}</span>
+        <Caps ids={m.capabilities} />
+      </div>
+      {post?.note && <p className="post-note muted small">{post.note}</p>}
+      {open && <RunReportView model={m} />}
+    </li>
   );
 }
 
@@ -863,70 +902,21 @@ export function ModelsPanel({ frame, send }: PanelProps) {
   let bestBase: Model | undefined;
   for (const m of lab.models) if (m.baseModelId === null && (!bestBase || m.quality > bestBase.quality)) bestBase = m;
   return (
-    <Panel title="Models" hint="Quality is a score built from the hidden loss: about 12 points for every 10× of effective compute.">
-      <table className="rows models">
-        <thead>
-          <tr>
-            <th>Model</th>
-            <th>Done</th>
-            <th className="num">Size</th>
-            <th className="num">Quality</th>
-            <th>Can do</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {[...lab.models].reverse().map((m) => (
-            <Fragment key={m.id}>
-            <tr className={lab.api.modelId === m.id ? "on" : ""}>
-              <td>{m.name}</td>
-              <td className="muted">{monthName(m.month)}</td>
-              <td className="num muted">{count(m.params)}</td>
-              <td className="num">
-                <strong>{quality(m.quality)}</strong>
-              </td>
-              <td>
-                <Caps ids={m.capabilities} />
-              </td>
-              <td className="actions">
-                {lab.api.modelId === m.id ? (
-                  <span className="muted small">on the API</span>
-                ) : (
-                  <button
-                    disabled={!apiOpen || !m.capabilities.includes(API_REQUIRED_CAPABILITY)}
-                    title={
-                      !apiOpen
-                        ? `The API needs ${API_TECHNIQUE_NAME}.`
-                        : m.capabilities.includes(API_REQUIRED_CAPABILITY)
-                          ? "Serve this model on the API."
-                          : "Only models with Fluent text can be served."
-                    }
-                    onClick={() => send({ type: "deployModel", modelId: m.id })}
-                  >
-                    Serve
-                  </button>
-                )}
-                {m.baseModelId === null && <PostTrain frame={frame} send={send} base={m} best={m === bestBase} />}
-                <button
-                  aria-expanded={shown === m.id}
-                  aria-label={`Run report for ${m.name}`}
-                  onClick={() => setOpen(shown === m.id ? null : m.id)}
-                >
-                  Report
-                </button>
-              </td>
-            </tr>
-            {shown === m.id && (
-              <tr className="report-row">
-                <td colSpan={6}>
-                  <RunReportView model={m} />
-                </td>
-              </tr>
-            )}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
+    <Panel title={t("models.title")} hint={t("models.hint")}>
+      <ul className="models">
+        {[...lab.models].reverse().map((m) => (
+          <ModelCard
+            key={m.id}
+            frame={frame}
+            send={send}
+            model={m}
+            best={m === bestBase}
+            apiOpen={apiOpen}
+            open={shown === m.id}
+            toggle={() => setOpen(shown === m.id ? null : m.id)}
+          />
+        ))}
+      </ul>
     </Panel>
   );
 }
@@ -946,46 +936,44 @@ export function ApiPanel({ frame, send }: PanelProps) {
   const overloaded = model !== undefined && api.users > api.capacity * 1.01;
 
   return (
-    <Panel
-      title="API"
-      hint="Developers pay per token. The going rate depends on how your model compares with the best of its time, and falls fast as your model ages."
-    >
+    <Panel title={t("api.title")} hint={t("api.hint")}>
       {!unlocked ? (
         <p className="muted">
-          The API needs {API_TECHNIQUE_NAME}. It goes public in{" "}
-          {content.techniques.find((t) => t.id === API_UNLOCK_TECHNIQUE)?.field_year}, or research it sooner.
+          {t("api.locked", {
+            technique: API_TECHNIQUE_NAME,
+            year: content.techniques.find((x) => x.id === API_UNLOCK_TECHNIQUE)?.field_year ?? "",
+          })}
         </p>
       ) : !model ? (
-        <p className="muted">No model is being served. Pick one with Fluent text in the Models list.</p>
+        <p className="muted">{t("api.noModel")}</p>
       ) : (
         <>
-          <p>
-            Serving <strong>{model.name}</strong> · quality {quality(model.quality)}
-            <button className="link" onClick={() => send({ type: "deployModel", modelId: null })}>
-              take offline
-            </button>
-          </p>
+          <div className="serving">
+            <span>
+              {t("api.serving")} <strong>{model.name}</strong>
+              <span className="muted">{t("api.servingQuality", { quality: quality(model.quality) })}</span>
+            </span>
+            <button onClick={() => send({ type: "deployModel", modelId: null })}>{t("api.takeOffline")}</button>
+          </div>
           <dl className="facts">
-            <dt title="Tokens per second developers would buy from you at this price.">Demand</dt>
-            <dd>{count(api.demand)} tokens/s</dd>
-            <dt title="Tokens per second the serving share of your cluster can produce with this model.">Capacity</dt>
-            <dd>{count(api.capacity)} tokens/s</dd>
-            <dt>Served</dt>
-            <dd>{count(api.served)} tokens/s</dd>
+            <dt title={t("api.demandHint")}>{t("api.demand")}</dt>
+            <dd>{t("api.rate", { rate: count(api.demand) })}</dd>
+            <dt title={t("api.capacityHint")}>{t("api.capacity")}</dt>
+            <dd>{t("api.rate", { rate: count(api.capacity) })}</dd>
+            <dt>{t("api.served")}</dt>
+            <dd>{t("api.rate", { rate: count(api.served) })}</dd>
           </dl>
           <span className="bar">
             <span style={{ width: percent(api.capacity > 0 ? Math.min(1, api.served / api.capacity) : 0) }} />
           </span>
-          {overloaded && <p className="warn small">Not enough serving capacity. Users are hitting rate limits and leaving.</p>}
+          {overloaded && <p className="warn small">{t("api.overloaded")}</p>}
         </>
       )}
       {unlocked && (
         <div className="buy">
           <span className="small">
-            Price {pricePerM(api.priceCentsPerBillion)} per million tokens{" "}
-            <span className="muted">
-              ({model ? "going rate" : "frontier models go for"} {pricePerM(going)})
-            </span>
+            {t("api.price", { price: pricePerM(api.priceCentsPerBillion) })}{" "}
+            <span className="muted">{t(model ? "api.goingRate" : "api.frontierRate", { price: pricePerM(going) })}</span>
           </span>
           <input
             type="number"
@@ -994,7 +982,7 @@ export function ApiPanel({ frame, send }: PanelProps) {
             placeholder={dollarsPerMillion(api.priceCentsPerBillion).toString()}
             value={price}
             onChange={(e) => setPrice(e.target.value)}
-            aria-label="New price in dollars per million tokens"
+            aria-label={t("api.priceLabel")}
           />
           <button
             disabled={!(Number(price) > 0)}
@@ -1003,10 +991,10 @@ export function ApiPanel({ frame, send }: PanelProps) {
               setPrice("");
             }}
           >
-            Set
+            {t("api.set")}
           </button>
           <button onClick={() => send({ type: "setApiPrice", priceCentsPerBillion: Math.max(1, Math.round(going)) })}>
-            Use going rate
+            {t("api.useGoingRate")}
           </button>
         </div>
       )}
@@ -1022,34 +1010,35 @@ export function MarketPanel({ frame }: PanelProps) {
   const ourShare = lab.api.demand > 0 ? lab.api.demand : 0;
   const archetype = rival ? content.rivals.find((r) => r.id === rival.archetype) : undefined;
   return (
-    <Panel title="Rival" hint="One rival lab trains on the real historical compute curve.">
+    <Panel title={t("rival.title")} hint={t("rival.hint")}>
       {!rival ? (
-        <p className="muted">No rival yet.</p>
+        <p className="muted">{t("rival.none")}</p>
       ) : (
         <>
           <p>
-            <strong>{rival.name}</strong> <span className="muted small">· {archetype?.name}</span>
+            <strong>{rival.name}</strong>
+            {archetype && <span className="muted small">{t("rival.archetype", { name: archetype.name })}</span>}
           </p>
-          {archetype && <p className="muted small">{archetype.description}.</p>}
+          {archetype && <p className="muted small">{t("rival.description", { description: archetype.description })}</p>}
           {rival.model ? (
             <>
               <p>
-                Latest: {rival.model.name} · quality <strong>{quality(rival.model.quality)}</strong>{" "}
-                <span className="muted small">({monthName(rival.model.month)})</span>
+                {t("rival.latest", { name: rival.model.name })} <strong>{quality(rival.model.quality)}</strong>{" "}
+                <span className="muted small">{t("rival.when", { month: monthName(rival.model.month) })}</span>
               </p>
               <p>
                 <Caps ids={rival.model.capabilities} />
               </p>
               <p className="small">
-                API share {percent(rival.share)} · price {pricePerM(rival.priceCentsPerBillion)}
-                {ourShare > 0 && <span className="muted"> · you: {count(lab.api.demand)} tokens/s of demand</span>}
+                {t("rival.share", { share: percent(rival.share), price: pricePerM(rival.priceCentsPerBillion) })}
+                {ourShare > 0 && <span className="muted">{t("rival.you", { rate: count(lab.api.demand) })}</span>}
               </p>
             </>
           ) : (
-            <p className="muted">Has not released a model yet.</p>
+            <p className="muted">{t("rival.noModel")}</p>
           )}
           {rival.nextReleaseMonth > nowMonth(frame) && (
-            <p className="muted small">Next release expected around {monthName(rival.nextReleaseMonth)}.</p>
+            <p className="muted small">{t("rival.next", { month: monthName(rival.nextReleaseMonth) })}</p>
           )}
         </>
       )}
@@ -1068,31 +1057,30 @@ export function FinancePanel({ frame }: PanelProps) {
     [frame.lab, frame.date.year, frame.date.month],
   );
   return (
-    <Panel title="Money" hint="Salaries and compute are paid monthly. Chips and data are paid when you buy them.">
+    <Panel title={t("money.title")} hint={t("money.hint")}>
       <dl className="facts">
-        <dt>Revenue</dt>
+        <dt>{t("money.revenue")}</dt>
         <dd className="good">{money(last.revenue)}</dd>
-        <dt>Salaries</dt>
+        <dt>{t("money.salaries")}</dt>
         <dd>{money(-last.salaries)}</dd>
-        <dt>Compute</dt>
+        <dt>{t("money.compute")}</dt>
         <dd>{money(-last.compute)}</dd>
-        <dt title="Monthly burn: revenue less salaries and compute.">Burn</dt>
+        <dt title={t("money.burnHint")}>{t("money.burn")}</dt>
         <dd className={net < 0 ? "bad" : "good"}>
-          {money(net)}/month
-          {net < 0 && frame.cash > 0 && <span className="muted small"> · {Math.floor(frame.cash / -net)} months of cash</span>}
+          {t("money.perMonth", { amount: money(net) })}
+          {net < 0 && frame.cash > 0 && (
+            <span className="muted small">{t("money.runway", { count: Math.floor(frame.cash / -net) })}</span>
+          )}
         </dd>
-        <dt>Chips bought</dt>
+        <dt>{t("money.chips")}</dt>
         <dd>{money(-last.chips)}</dd>
-        <dt>Data bought</dt>
+        <dt>{t("money.data")}</dt>
         <dd>{money(-last.data)}</dd>
       </dl>
-      <p className="muted small">Last month's figures.</p>
-      <h3>Valuation</h3>
-      <p className="small">
-        Investors value the lab at <strong>{money(worth)}</strong>, from your best model against the frontier, your
-        reputation and revenue. You own {percent(1 - f.equitySold)}. Funding rounds are in Goals.
-      </p>
-      <p className="muted small">Reputation {frame.lab.reputation.toFixed(0)} (from published research).</p>
+      <p className="muted small">{t("money.lastMonth")}</p>
+      <h3>{t("money.valuation")}</h3>
+      <p className="small">{t("money.valuationText", { worth: money(worth), owned: percent(1 - f.equitySold) })}</p>
+      <p className="muted small">{t("money.reputation", { reputation: frame.lab.reputation.toFixed(0) })}</p>
     </Panel>
   );
 }

@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { t } from "../strings/index.js";
 
 interface Props {
   name: string;
@@ -30,9 +31,9 @@ export class PanelGuard extends Component<Props, State> {
     return (
       <section className="panel" aria-label={this.props.name}>
         <h2>{this.props.name}</h2>
-        <p className="bad small">This panel hit an error. The game keeps running.</p>
+        <p className="bad small">{t("panel.error")}</p>
         <p className="muted small">{error.message}</p>
-        <button onClick={() => this.setState({ error: null })}>Try again</button>
+        <button onClick={() => this.setState({ error: null })}>{t("panel.retry")}</button>
       </section>
     );
   }

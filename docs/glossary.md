@@ -54,3 +54,5 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 | **Save** | A versioned, deflated JSON snapshot of `SimState`. | `saveGame()`, `loadGame()` |
 | **Fingerprint** | A 64-bit hash used to compare saves and math output across machines and browsers. | `fingerprintBytes()` |
 | **Spot** | A place on the map where a person can be: a desk seat or a break spot. | `Spot` |
+| **String table** | All player-facing text for one language, looked up by key with `t()`. English is the base; translations fall back to it (ADR 0016). | `strings/en.ts`, `t()` |
+| **Dock** | A panel column on the game page, docked to the map's left or right edge. The left dock runs the lab; the right one holds training, models and the market in tabs. | `Dock` in `App.tsx` |

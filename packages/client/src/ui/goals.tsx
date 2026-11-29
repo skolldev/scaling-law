@@ -14,12 +14,13 @@ import {
 } from "@scaling-law/sim";
 import type { Frame } from "../sim/protocol.js";
 import { content } from "./content.js";
-import { MILESTONE_NEEDS, roundName } from "./describe.js";
+import { t } from "../strings/index.js";
+import { list, milestoneNeeds, roundName } from "./describe.js";
 import { Panel, type Send } from "./panels.js";
 import { money, monthName, percent, quality, share } from "./format.js";
 
 /**
- * Goals of the prototype (prototype round 2, section 3.1): the Goals panel,
+ * Goals (prototype round 2, section 3.1): the Goals panel,
  * the end-of-game summary and the playtest notes it copies.
  */
 
@@ -44,12 +45,17 @@ function progress(frame: Frame, id: string): string | null {
   switch (id) {
     case "series_b":
       return lab.api.modelId === null
-        ? "No model is on the API yet."
-        : `Last month the lab earned ${money(lab.finance.lastMonth.revenue)}.`;
+        ? t("goals.progress.noApi")
+        : t("goals.progress.revenue", { revenue: money(lab.finance.lastMonth.revenue) });
     case "series_d": {
       const rival = frame.rival?.model;
       if (!rival) return null;
-      return `Your best is quality ${quality(bestQuality(lab))}. ${frame.rival?.name}'s latest, ${rival.name}, is ${quality(rival.quality)}.`;
+      return t("goals.progress.rival", {
+        best: quality(bestQuality(lab)),
+        rival: frame.rival?.name ?? "",
+        name: rival.name,
+        quality: quality(rival.quality),
+      });
     }
     default:
       return null;
@@ -68,43 +74,44 @@ export function GoalsPanel({ frame, send }: { frame: Frame; send: Send }) {
   const note = next ? progress(frame, next.id) : null;
 
   return (
-    <Panel
-      title="Goals"
-      hint="Investors fund the lab when it reaches a milestone. Reach it by the target date for the full round. Each round sells a share of the lab."
-    >
+    <Panel title={t("goals.title")} hint={t("goals.hint")}>
       {offers.map((offer) => (
-        <div key={offer.id} className="offer" role="group" aria-label={`${roundName(offer.id)} offer`}>
+        <div key={offer.id} className="offer" role="group" aria-label={t("goals.offerLabel", { round: roundName(offer.id) })}>
           <p>
-            <strong>{roundName(offer.id)} offer:</strong> {money(offer.cents)} for {percent(offer.equity)} of the lab.
-            {offer.late && <span className="muted small"> A smaller round: you reached it after the target date.</span>}
+            <strong>{t("goals.offer", { round: roundName(offer.id) })}</strong>{" "}
+            {t("goals.offerTerms", { cents: money(offer.cents), equity: percent(offer.equity) })}
+            {offer.late && <span className="muted small">{t("goals.offerLate")}</span>}
           </p>
           <button className="primary" onClick={() => send({ type: "raiseFunding", round: offer.id })}>
-            Take {money(offer.cents)}
+            {t("goals.take", { cents: money(offer.cents) })}
           </button>
-          <p className="muted small">The offer stays open. Taking it costs part of your stake.</p>
+          <p className="muted small">{t("goals.offerNote")}</p>
         </div>
       ))}
       {next ? (
         <>
-          <h3>Next: {next.name}</h3>
-          <p>{MILESTONE_NEEDS[next.id]}</p>
+          <h3>{t("goals.next", { name: next.name })}</h3>
+          <p>{milestoneNeeds(next.id)}</p>
           {note && <p className="muted small">{note}</p>}
           <dl className="facts">
-            <dt>Target date</dt>
+            <dt>{t("goals.target")}</dt>
             <dd className={late ? "bad" : ""}>
               {lastFullMonth(next.fullBefore)}
-              {late && " (passed)"}
+              {late && t("goals.passed")}
             </dd>
-            <dt title="At today's valuation. The offer is fixed when you reach the milestone.">Reward today</dt>
+            <dt title={t("goals.rewardHint")}>{t("goals.reward")}</dt>
             <dd>
-              {money(Math.round(worth * next.equity * (late ? LATE_ROUND_SHARE : 1)))} for {percent(next.equity)}
+              {t("goals.rewardValue", {
+                cents: money(Math.round(worth * next.equity * (late ? LATE_ROUND_SHARE : 1))),
+                equity: percent(next.equity),
+              })}
             </dd>
           </dl>
         </>
       ) : (
-        <p>Every milestone is reached. Now grow your stake before the end.</p>
+        <p>{t("goals.allReached")}</p>
       )}
-      <h3>Rounds</h3>
+      <h3>{t("goals.rounds")}</h3>
       <table className="rows">
         <tbody>
           {f.rounds.map((r) => (
@@ -112,16 +119,15 @@ export function GoalsPanel({ frame, send }: { frame: Frame; send: Send }) {
               <td>{roundName(r.id)}</td>
               <td className="muted">{monthName(r.month)}</td>
               <td className="num">{money(r.cents)}</td>
-              <td className="muted small">{r.raised ? `sold ${percent(r.equity)}` : "offer open"}</td>
+              <td className="muted small">{r.raised ? t("goals.sold", { equity: percent(r.equity) }) : t("goals.open")}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="small">
-        You own <strong>{percent(1 - f.equitySold)}</strong> of the lab, worth{" "}
-        <strong>{money(stakeValue(content, lab, year, month))}</strong>.
+        {t("goals.stake", { owned: percent(1 - f.equitySold), worth: money(stakeValue(content, lab, year, month)) })}
       </p>
-      <p className="muted small">The game ends after {monthName(frame.end.month - 1)}. Your score is what your share is worth then.</p>
+      <p className="muted small">{t("goals.ends", { month: monthName(frame.end.month - 1) })}</p>
     </Panel>
   );
 }
@@ -162,14 +168,21 @@ export function useSessionTimer(frame: Frame | null, resetKey: number): () => Sp
 
 function minutes(ms: number): string {
   const m = ms / 60_000;
-  return m < 1 ? `${Math.round(ms / 1000)} s` : `${m.toFixed(m < 10 ? 1 : 0)} min`;
+  return m < 1 ? t("time.seconds", { n: Math.round(ms / 1000) }) : t("time.minutes", { n: m.toFixed(m < 10 ? 1 : 0) });
 }
 
 // ---------------------------------------------------------------- End of the game
 
 function roundLine(r: FundingRound): string {
-  const timing = r.id === "seed" ? "at the start" : r.late ? "late" : "on time";
-  return `${roundName(r.id)}: ${monthName(r.month)}, ${timing}, ${money(r.cents)} for ${percent(r.equity)}, ${r.raised ? "raised" : "not taken"}`;
+  const timing = r.id === "seed" ? t("notes.atStart") : r.late ? t("notes.late") : t("notes.onTime");
+  return t("notes.round", {
+    round: roundName(r.id),
+    month: monthName(r.month),
+    timing,
+    cents: money(r.cents),
+    equity: percent(r.equity),
+    raised: r.raised ? t("notes.raised") : t("notes.notTaken"),
+  });
 }
 
 export interface Summary {
@@ -208,18 +221,28 @@ export function playtestNotes(frame: Frame, time: SpeedTime): string {
   const total = time[0] + time[1] + time[2] + time[4];
   const reached = new Set(frame.lab.finance.rounds.map((r) => r.id));
   const lines = [
-    "Scaling Law prototype: playtest notes",
-    `Played ${monthName(startMonth)} to ${monthName(frame.end.month - 1)}`,
-    `Score: ${money(s.score)} (you own ${percent(s.owned)} of a lab valued at ${money(s.worth)})`,
+    t("notes.title"),
+    t("notes.played", { from: monthName(startMonth), to: monthName(frame.end.month - 1) }),
+    t("notes.score", { score: money(s.score), owned: percent(s.owned), worth: money(s.worth) }),
     s.best
-      ? `Best model: ${s.best.name}, quality ${quality(s.best.quality)}, can do: ${s.best.capabilities.map(capName).join(", ") || "nothing yet"}`
-      : "Best model: none",
-    s.rival ? `Rival: ${s.rival.lab}, latest ${s.rival.name}, quality ${quality(s.rival.quality)}` : "Rival: no model",
-    `API: ${money(s.revenueTotal)} earned in all, ${money(s.lastMonthRevenue)} last month, ${share(s.apiShare)} of the market`,
-    "Milestones:",
+      ? t("notes.best", {
+          name: s.best.name,
+          quality: quality(s.best.quality),
+          caps: list(s.best.capabilities.map(capName)) || t("event.capsNone"),
+        })
+      : t("notes.bestNone"),
+    s.rival ? t("notes.rival", { lab: s.rival.lab, name: s.rival.name, quality: quality(s.rival.quality) }) : t("notes.rivalNone"),
+    t("notes.api", { total: money(s.revenueTotal), last: money(s.lastMonthRevenue), share: share(s.apiShare) }),
+    t("notes.milestones"),
     ...frame.lab.finance.rounds.map((r) => `  ${roundLine(r)}`),
-    ...MILESTONES.filter((m) => !reached.has(m.id)).map((m) => `  ${m.name}: not reached`),
-    `Session time: ${minutes(total)} in all. Paused ${minutes(time[0])}, 1× ${minutes(time[1])}, 2× ${minutes(time[2])}, 4× ${minutes(time[4])}`,
+    ...MILESTONES.filter((m) => !reached.has(m.id)).map((m) => `  ${t("notes.notReached", { name: m.name })}`),
+    t("notes.time", {
+      total: minutes(total),
+      paused: minutes(time[0]),
+      x1: minutes(time[1]),
+      x2: minutes(time[2]),
+      x4: minutes(time[4]),
+    }),
   ];
   return lines.join("\n");
 }
@@ -254,34 +277,34 @@ export function EndScreen({ frame, send, notes, onClose, onNewGame }: EndProps) 
   return (
     <div className="end-backdrop">
       <section className="end" role="dialog" aria-modal="true" aria-labelledby="end-title">
-        <p className="muted small">{monthName(frame.end.month - 1)} is over</p>
-        <h2 id="end-title">Your stake is worth {money(s.score)}</h2>
-        <p>
-          You own {percent(s.owned)} of a lab investors value at {money(s.worth)}.
-        </p>
+        <p className="muted small">{t("end.over", { month: monthName(frame.end.month - 1) })}</p>
+        <h2 id="end-title">{t("end.title", { score: money(s.score) })}</h2>
+        <p>{t("end.owned", { owned: percent(s.owned), worth: money(s.worth) })}</p>
 
         <dl className="facts">
-          <dt>Your best model</dt>
-          <dd>{s.best ? `${s.best.name}, quality ${quality(s.best.quality)}` : "none"}</dd>
-          <dt>Rival's latest</dt>
+          <dt>{t("end.best")}</dt>
+          <dd>{s.best ? t("end.modelQuality", { name: s.best.name, quality: quality(s.best.quality) }) : t("caps.none")}</dd>
+          <dt>{t("end.rival")}</dt>
           <dd>
-            {s.rival ? `${s.rival.name}, quality ${quality(s.rival.quality)}` : "none"}
+            {s.rival ? t("end.modelQuality", { name: s.rival.name, quality: quality(s.rival.quality) }) : t("caps.none")}
             {ahead !== null && (
               <span className={`small ${ahead > 0 ? "good" : "bad"}`}>
                 {" "}
-                {ahead > 0 ? `you lead by ${quality(ahead)}` : ahead < 0 ? `you trail by ${quality(-ahead)}` : "level"}
+                {ahead > 0
+                  ? t("end.lead", { by: quality(ahead) })
+                  : ahead < 0
+                    ? t("end.trail", { by: quality(-ahead) })
+                    : t("end.level")}
               </span>
             )}
           </dd>
-          <dt>API revenue</dt>
-          <dd>
-            {money(s.revenueTotal)} in all · {money(s.lastMonthRevenue)} last month
-          </dd>
-          <dt>API market share</dt>
+          <dt>{t("end.revenue")}</dt>
+          <dd>{t("end.revenueValue", { total: money(s.revenueTotal), last: money(s.lastMonthRevenue) })}</dd>
+          <dt>{t("end.share")}</dt>
           <dd>{share(s.apiShare)}</dd>
         </dl>
 
-        <h3>Milestones</h3>
+        <h3>{t("end.milestones")}</h3>
         <ul className="list">
           {frame.lab.finance.rounds
             .filter((r) => r.id !== "seed")
@@ -290,34 +313,34 @@ export function EndScreen({ frame, send, notes, onClose, onNewGame }: EndProps) 
                 <span>
                   {roundName(r.id)} <span className="muted small">{monthName(r.month)}</span>
                 </span>
-                <span className={`small ${r.late ? "warn" : "good"}`}>{r.late ? "late" : "on time"}</span>
+                <span className={`small ${r.late ? "warn" : "good"}`}>{r.late ? t("notes.late") : t("notes.onTime")}</span>
               </li>
             ))}
           {MILESTONES.filter((m) => !reached.has(m.id)).map((m) => (
             <li key={m.id}>
               <span>{m.name}</span>
-              <span className="small muted">not reached</span>
+              <span className="small muted">{t("end.notReached")}</span>
             </li>
           ))}
         </ul>
 
         <div className="end-actions">
           <button className="primary" onClick={() => void copy()}>
-            Copy for playtest notes
+            {t("end.copy")}
           </button>
           {canKeepPlaying && (
-            <button onClick={() => send({ type: "keepPlaying" })} title={`Carry on as a sandbox until the end of ${SANDBOX_END_YEAR - 1}.`}>
-              Keep playing
+            <button onClick={() => send({ type: "keepPlaying" })} title={t("end.keepPlayingHint", { year: SANDBOX_END_YEAR - 1 })}>
+              {t("end.keepPlaying")}
             </button>
           )}
-          <button onClick={onNewGame}>New game</button>
+          <button onClick={onNewGame}>{t("game.newGame")}</button>
           <button className="link" onClick={onClose}>
-            Look around
+            {t("end.lookAround")}
           </button>
         </div>
-        {copied === "yes" && <p className="good small" role="status">Copied. Paste it into your notes.</p>}
-        {copied === "failed" && <p className="bad small" role="status">Could not copy. Select the text below instead.</p>}
-        {text && <textarea className="notes" readOnly value={text} aria-label="Playtest notes" rows={8} />}
+        {copied === "yes" && <p className="good small" role="status">{t("end.copied")}</p>}
+        {copied === "failed" && <p className="bad small" role="status">{t("end.copyFailed")}</p>}
+        {text && <textarea className="notes" readOnly value={text} aria-label={t("end.notesLabel")} rows={8} />}
       </section>
     </div>
   );

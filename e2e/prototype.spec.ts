@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Smoke test for the M1 prototype page: a playtester opens the link, buys
+ * Smoke test for the prototype debug page: a playtester opens the link, buys
  * chips, looks at the plan options (and the custom sliders), starts the Best
  * quality plan and watches it train. Research shows payoff tags, and the
  * finished model's run report opens by itself. In 2017 post-training cannot add
@@ -38,7 +38,7 @@ test("a run can be planned, started and trained", async ({ page }) => {
 
   await page.getByRole("button", { name: "4×", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Models" })).toBeVisible({ timeout: 30_000 });
-  const row = page.getByRole("row", { name: /Model 1/ });
+  const row = page.getByRole("listitem", { name: "Model 1" });
   await expect(row).toBeVisible();
   await expect(row.getByRole("button", { name: "Post-train" })).toBeDisabled();
   // The newest model's run report opens by itself and says what it missed.

@@ -54,26 +54,26 @@ async function createWindow(): Promise<void> {
 
 /**
  * --smoke-test: checks that the packaged game boots (protocol, worker, canvas,
- * sim ticking), prints the result and exits with 0 or 1. CI runs it on the
- * Windows build.
+ * panels, sim ticking), prints the result and exits with 0 or 1. New games
+ * start paused, so it presses 4× first. CI runs it on every desktop build.
  */
 const isSmokeTest = process.argv.includes("--smoke-test");
 
 async function smokeTest(win: BrowserWindow): Promise<void> {
   const read = () =>
     win.webContents.executeJavaScript(`({
-      date: document.querySelector(".clock .date")?.textContent ?? "",
-      time: document.querySelector(".clock .time")?.textContent ?? "",
-      staff: document.querySelectorAll(".panel li").length,
+      date: document.querySelector(".topbar .date")?.textContent ?? "",
+      panels: document.querySelectorAll(".dock .panel").length,
       canvas: !!document.querySelector(".map canvas"),
       desktop: !!window.scalingLawDesktop,
-    })`) as Promise<{ date: string; time: string; staff: number; canvas: boolean; desktop: boolean }>;
+    })`) as Promise<{ date: string; panels: number; canvas: boolean; desktop: boolean }>;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   await wait(2500);
+  await win.webContents.executeJavaScript(`document.querySelector('.speeds button:last-child')?.click()`);
   const first = await read();
   await wait(2500);
   const second = await read();
-  const ok = second.canvas && second.desktop && second.staff === 5 && first.time !== second.time;
+  const ok = second.canvas && second.desktop && second.panels > 0 && first.date !== "" && first.date !== second.date;
   console.log(`smoke-test ${ok ? "ok" : "FAILED"} ${JSON.stringify({ first, second })}`);
   app.exit(ok ? 0 : 1);
 }

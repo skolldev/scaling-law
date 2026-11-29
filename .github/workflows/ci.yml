@@ -99,10 +99,30 @@ jobs:
           merge-multiple: true
       - run: pnpm determinism --compare out/all
 
-  windows-build:
-    name: Windows desktop build
+  desktop-build:
+    name: Desktop build (${{ matrix.name }})
     needs: check
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            app: '"packages/desktop/release/win-unpacked/Scaling Law.exe"'
+            artifact: scaling-law-windows
+            files: packages/desktop/release/*.zip
+          - name: macOS
+            os: macos-latest
+            app: '"packages/desktop/release/mac-arm64/Scaling Law.app/Contents/MacOS/Scaling Law"'
+            artifact: scaling-law-macos
+            files: packages/desktop/release/*.zip
+          - name: Linux
+            os: ubuntu-latest
+            # No display on the runner, and the unpacked build has no setuid sandbox helper.
+            app: xvfb-run -a packages/desktop/release/linux-unpacked/scaling-law --no-sandbox
+            artifact: scaling-law-linux
+            files: packages/desktop/release/*.tar.gz
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -116,11 +136,11 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Smoke-test the packaged app
         shell: bash
-        run: '"packages/desktop/release/win-unpacked/Scaling Law.exe" --smoke-test'
+        run: ${{ matrix.app }} --smoke-test
       - uses: actions/upload-artifact@v4
         with:
-          name: scaling-law-windows
-          path: packages/desktop/release/*.zip
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
           retention-days: 14
 
   deploy-web:

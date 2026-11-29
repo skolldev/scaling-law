@@ -18,3 +18,4 @@ linux:
   target:
     - tar.gz
   category: Game
+  executableName: scaling-law

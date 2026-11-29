@@ -20,13 +20,14 @@ const KEY = "scaling-law:quicksave";
 
 export const isDesktop = () => typeof window !== "undefined" && !!window.scalingLawDesktop;
 
-export async function writeQuickSave(bytes: Uint8Array): Promise<string> {
+/** Writes the quick save. Returns the file path on desktop, or null for browser storage. */
+export async function writeQuickSave(bytes: Uint8Array): Promise<string | null> {
   const desktop = window.scalingLawDesktop;
   if (desktop) return desktop.saves.write("quicksave.slsave", bytes);
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i] as number);
   localStorage.setItem(KEY, btoa(binary));
-  return "browser storage";
+  return null;
 }
 
 export async function readQuickSave(): Promise<Uint8Array | null> {

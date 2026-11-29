@@ -21,3 +21,4 @@ Template: **Status** (proposed, accepted, superseded by NNNN), **Context**, **De
 | [0013](0013-investor-milestones.md) | Investor milestones, the end of the game and the score | Accepted |
 | [0014](0014-planner-plan-options.md) | The planner offers plan options for a training budget | Accepted |
 | [0015](0015-research-payoff-and-run-report.md) | Research shows its payoff and every run leaves a report | Accepted |
+| [0016](0016-string-tables.md) | Player-facing text lives in string tables | Accepted |

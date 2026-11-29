@@ -162,5 +162,5 @@ If M2 runs late, these move to M3, in this order. Exit criteria are never cut.
 ## 8. Open questions
 
 - **Start year for the slice.** The milestone plan says 2017. The replay found 2017–2019 can feel empty without a rush; contracts and classic NLP products would fill it, but they are M3 scope. Revisit at week 6.
-- **Does the prototype page survive** as a debug view after step 1, or go once the main page covers it?
+- **Does the prototype page survive** as a debug view after step 1, or go once the main page covers it? Step 1 keeps it: it shares every panel with the game page, so it costs nothing to keep for now.
 - **Score.** Is the value of the player's stake still the right headline once money is tight, or should beating rivals count?

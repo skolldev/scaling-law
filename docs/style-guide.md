@@ -2,7 +2,7 @@
 
 The look of Scaling Law, set by the M0 art style test. Version 0 is what gate G2 reviews: people outside the team should say it looks finished, not like placeholder art. The direction (2D top-down, flat vector, no artist) is decided; the details below are open until G2 closes.
 
-Source of truth for values: `packages/client/src/map/palette.ts` (map) and `packages/client/src/styles.css` (interface). Change them together with this page.
+Source of truth for values: `packages/client/src/map/palette.ts` (map) and `packages/client/src/ui/ui.css` (interface tokens and panels; the game page layout is in `src/game.css`). Change them together with this page.
 
 ## Principles
 
@@ -34,7 +34,8 @@ Source of truth for values: `packages/client/src/map/palette.ts` (map) and `pack
 | Chairs, monitors | `#59627a`, `#3a4152` |
 | Plants | `#6cbf73`, `#4f9e5a`, pot `#c9774a` |
 | Racks / vents | `#2f3442` / `#4a5163` |
-| LEDs: working, warning, idle | `#7be495`, `#ffc857`, `#55607a` |
+| Rack LEDs: working (training or serving), owned but idle, off or empty | `#7be495`, `#ffc857`, `#55607a` |
+| Rack stripe by chip generation, oldest to newest | `#8a96ab`, `#6fa8d6`, `#4fbfc4`, `#63cf8f`, `#a3dc63`, `#f0cf4f`, `#f29e4c` |
 | Cold aisle (16%) / hot aisle (20%) | `#5aa9ff` / `#f4a261` |
 | Night background | `#23262f` |
 

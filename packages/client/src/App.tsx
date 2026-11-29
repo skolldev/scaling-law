@@ -1,223 +1,279 @@
-import { useCallback, useEffect, useState } from "react";
-import { ROLE_INFO, ROLES, SPEEDS, type Role, type SimEvent, type Speed } from "@scaling-law/sim";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { MapView } from "./map/MapView.js";
-import { hex, ROLE_COLOR } from "./map/palette.js";
-import type { Frame } from "./sim/protocol.js";
-import { SimClient } from "./sim/SimClient.js";
-import { isDesktop, readQuickSave, writeQuickSave } from "./saves.js";
+import type { Insets } from "./map/scene.js";
+import { t, type StringKey } from "./strings/index.js";
+import { content } from "./ui/content.js";
+import { EndScreen, GoalsPanel, playtestNotes, useSessionTimer } from "./ui/goals.js";
+import { PanelGuard } from "./ui/PanelGuard.js";
+import {
+  ApiPanel,
+  ComputePanel,
+  FinancePanel,
+  MarketPanel,
+  ModelsPanel,
+  PlannerPanel,
+  ResearchPanel,
+  RunPanel,
+  StaffPanel,
+} from "./ui/panels.js";
+import { TopBar } from "./ui/TopBar.js";
+import { useGame, type LogItem } from "./ui/useGame.js";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+/**
+ * The game page (M2 step 1): the map fills the window and the panels dock
+ * around it. The left dock runs the lab (goals, people, research, compute),
+ * the right dock holds training, models and the market in tabs, and the log
+ * sits under the map.
+ */
+const CHIP_ORDER = content.chips.map((c) => c.id);
+const TABS = ["training", "models", "market"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_KEY: Record<Tab, StringKey> = { training: "dock.tab.training", models: "dock.tab.models", market: "dock.tab.market" };
+const FEED_LENGTH = 4;
 
-interface FeedItem {
-  id: number;
-  text: string;
-  tone: "info" | "good" | "bad";
+/** Space the docks and bars cover, measured from the elements themselves. */
+function useInsets(refs: { top: RefObject<HTMLElement | null>; left: RefObject<HTMLElement | null>; right: RefObject<HTMLElement | null>; bottom: RefObject<HTMLElement | null> }, ready: boolean): Insets {
+  const [insets, setInsets] = useState<Insets>({ top: 0, right: 0, bottom: 0, left: 0 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const next: Insets = {
+        top: refs.top.current?.getBoundingClientRect().bottom ?? 0,
+        left: refs.left.current?.getBoundingClientRect().right ?? 0,
+        right: refs.right.current ? w - refs.right.current.getBoundingClientRect().left : 0,
+        bottom: refs.bottom.current ? h - refs.bottom.current.getBoundingClientRect().top : 0,
+      };
+      setInsets((old) =>
+        old.top === next.top && old.left === next.left && old.right === next.right && old.bottom === next.bottom ? old : next,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const r of [refs.top, refs.left, refs.right, refs.bottom]) if (r.current) observer.observe(r.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+    // The refs fill in once the first frame arrives; the observer follows them after that.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refs are stable
+  }, [ready]);
+  return insets;
 }
 
-let feedId = 0;
-
-function describe(e: SimEvent): FeedItem | null {
-  const item = (text: string, tone: FeedItem["tone"] = "info") => ({ id: ++feedId, text, tone });
-  switch (e.type) {
-    case "staffHired":
-      return item(`${e.name} joined as ${ROLE_INFO[e.role].name}.`, "good");
-    case "staffFired":
-      return item(`${e.name} left the lab.`, "bad");
-    case "yearStarted":
-      return item(`Happy new year: ${e.year}.`);
-    case "cashGranted":
-      return item(`${money.format(e.cents / 100)} arrived.`, "good");
-    case "commandRejected":
-      return item(`Could not do that: ${e.reason}.`, "bad");
-    default:
-      return null;
-  }
+function Dock({
+  side,
+  label,
+  open,
+  setOpen,
+  dockRef,
+  children,
+  header,
+}: {
+  side: "left" | "right";
+  label: string;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  dockRef: RefObject<HTMLElement | null>;
+  children: ReactNode;
+  header?: ReactNode;
+}) {
+  const arrow = (side === "left") === open ? "‹" : "›";
+  const toggle = (
+    <button className="dock-toggle" aria-expanded={open} aria-label={open ? t("dock.hide", { name: label }) : t("dock.show", { name: label })} onClick={() => setOpen(!open)}>
+      {arrow}
+    </button>
+  );
+  return (
+    <aside ref={dockRef} className={`dock ${side} ${open ? "open" : "closed"}`} aria-label={label}>
+      <div className="dock-head">
+        {side === "right" && toggle}
+        {open && header}
+        {side === "left" && toggle}
+      </div>
+      <div className="dock-body" hidden={!open}>
+        {children}
+      </div>
+    </aside>
+  );
 }
 
-function SpeedIcon({ speed }: { speed: Speed }) {
-  if (speed === 0) {
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        <rect x="3" y="2.5" width="3.5" height="11" rx="1" fill="currentColor" />
-        <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" fill="currentColor" />
-      </svg>
-    );
-  }
-  return <span>{speed}×</span>;
+function Feed({ log, feedRef, left, right }: { log: LogItem[]; feedRef: RefObject<HTMLElement | null>; left: number; right: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? log : log.slice(0, FEED_LENGTH);
+  return (
+    <section ref={feedRef} className={`feed ${expanded ? "expanded" : ""}`} style={{ left, right }} aria-label={t("log.title")}>
+      <div className="feed-head">
+        <h2>{t("log.title")}</h2>
+        {log.length > FEED_LENGTH && (
+          <button className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? t("log.showLess") : t("log.showAll", { count: log.length })}
+          </button>
+        )}
+      </div>
+      {log.length === 0 ? (
+        <p className="muted small">{t("log.empty")}</p>
+      ) : (
+        <ol aria-live="polite">
+          {shown.map((l) => (
+            <li key={l.id} className={l.tone}>
+              <span className="muted small">{l.date}</span> {l.text}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
 }
 
 export function App() {
-  const [client] = useState(() => new SimClient());
-  const [frame, setFrame] = useState<Frame | null>(null);
-  const [feed, setFeed] = useState<FeedItem[]>([]);
-  const [role, setRole] = useState<Role>("researcher");
-  const [panelOpen, setPanelOpen] = useState(true);
+  const { client, frame, log, game, draft, setDraft, send, setSpeed, save, load, newGame } = useGame("lab");
+  const [endClosed, setEndClosed] = useState(false);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [tab, setTab] = useState<Tab>("training");
+  /** Models seen on the Models tab; more than this shows a badge. */
+  const [modelsSeen, setModelsSeen] = useState(0);
+  const sessionTime = useSessionTimer(frame, game);
+  const topRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLElement>(null);
+  const rightRef = useRef<HTMLElement>(null);
+  const feedRef = useRef<HTMLElement>(null);
+  const insets = useInsets({ top: topRef, left: leftRef, right: rightRef, bottom: feedRef }, frame !== null);
 
-  const notify = useCallback((text: string, tone: FeedItem["tone"] = "info") => {
-    setFeed((f) => [...f.slice(-5), { id: ++feedId, text, tone }]);
-  }, []);
-
+  const over = frame?.end.over ?? false;
   useEffect(() => {
-    const offFrame = client.onFrame(setFrame);
-    const offEvents = client.onEvents((events) => {
-      const items = events.map(describe).filter((x): x is FeedItem => x !== null);
-      if (items.length) setFeed((f) => [...f, ...items].slice(-6));
-    });
-    const offError = client.onError((m) => notify(`Error: ${m}`, "bad"));
-    client.newGame(`lab-${Date.now().toString(36)}`, 2011);
-    return () => {
-      offFrame();
-      offEvents();
-      offError();
-    };
-  }, [client, notify]);
+    if (!over) setEndClosed(false);
+  }, [over]);
+  useEffect(() => setModelsSeen(0), [game]);
 
-  // Older feed items fade out after a while.
+  const modelCount = frame?.lab.models.length ?? 0;
   useEffect(() => {
-    if (feed.length === 0) return;
-    const t = setTimeout(() => setFeed((f) => f.slice(1)), 7000);
-    return () => clearTimeout(t);
-  }, [feed]);
+    if (tab === "models") setModelsSeen(modelCount);
+  }, [tab, modelCount]);
 
-  const setSpeed = useCallback((s: Speed) => client.setSpeed(s), [client]);
-
-  const save = useCallback(async () => {
-    const bytes = await client.save();
-    const where = await writeQuickSave(bytes);
-    notify(`Saved (${(bytes.length / 1024).toFixed(1)} KB) to ${where}.`, "good");
-  }, [client, notify]);
-
-  const load = useCallback(async () => {
-    const bytes = await readQuickSave();
-    if (!bytes) return notify("No quick save yet.", "bad");
-    client.load(bytes);
-    notify("Quick save loaded.", "good");
-  }, [client, notify]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
-      const current = client.latest?.speed ?? 1;
-      if (e.code === "Space") {
-        e.preventDefault();
-        setSpeed(current === 0 ? 1 : 0);
-      } else if (e.key === "1") setSpeed(1);
-      else if (e.key === "2") setSpeed(2);
-      else if (e.key === "3") setSpeed(4);
-      else if (e.key === "F5") {
-        e.preventDefault();
-        void save();
-      } else if (e.key === "F9") {
-        e.preventDefault();
-        void load();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [client, setSpeed, save, load]);
-
-  const d = frame?.date;
-  const time = d ? `${String(d.hour).padStart(2, "0")}:${String(d.minute).padStart(2, "0")}` : "--:--";
+  const training = frame !== null && (frame.lab.run !== null || frame.lab.postRun !== null);
 
   return (
-    <div className="app">
-      <MapView client={client} />
+    <div className="game" style={{ "--dock-top": `${insets.top + 8}px` } as CSSProperties}>
+      <MapView client={client} chipOrder={CHIP_ORDER} insets={insets} />
 
-      <header className="bar" role="toolbar" aria-label="Game controls">
-        <div className="brand">
-          <img src="./favicon.svg" alt="" width="22" height="22" />
-          <span>Scaling Law</span>
-        </div>
-
-        <div className="clock" aria-live="off">
-          <span className="date">{d ? `${d.day} ${MONTHS[d.month - 1]} ${d.year}` : "…"}</span>
-          <span className="time">{time}</span>
-          {frame && <span className="era">{frame.era}</span>}
-        </div>
-
-        <div className="speeds" role="group" aria-label="Speed">
-          {SPEEDS.map((s) => (
-            <button
-              key={s}
-              className={frame?.speed === s ? "on" : ""}
-              aria-pressed={frame?.speed === s}
-              title={s === 0 ? "Pause (Space)" : `${s}× speed (${s === 4 ? 3 : s})`}
-              onClick={() => setSpeed(s)}
-            >
-              <SpeedIcon speed={s} />
-            </button>
-          ))}
-        </div>
-
-        <div className={`cash ${frame && frame.cash < 0 ? "neg" : ""}`} title="Cash on hand">
-          {frame ? money.format(frame.cash / 100) : "…"}
-        </div>
-
-        <div className="spacer" />
-
-        <div className="hire">
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role to hire">
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_INFO[r].name}
-              </option>
-            ))}
-          </select>
-          <button onClick={() => client.command({ type: "hire", role })}>Hire</button>
-        </div>
-
-        <div className="files">
-          <button onClick={() => void save()} title={`Quick save (F5)${isDesktop() ? "" : " to browser storage"}`}>
-            Save
-          </button>
-          <button onClick={() => void load()} title="Quick load (F9)">
-            Load
-          </button>
-        </div>
-      </header>
-
-      <aside className={`panel ${panelOpen ? "" : "closed"}`} aria-label="Staff">
-        <button className="panel-head" onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>
-          <span>Staff</span>
-          <span className="count">{frame?.staff.length ?? 0}</span>
-          <span className="chev" aria-hidden="true">{panelOpen ? "▾" : "▸"}</span>
-        </button>
-        {panelOpen && (
-          <ul>
-            {frame?.staff.map((s) => (
-              <li key={s.id}>
-                <span className="dot" style={{ background: hex(ROLE_COLOR[s.role]) }} />
-                <div className="who">
-                  <div className="name">{s.name}</div>
-                  <div className="meta">
-                    {ROLE_INFO[s.role].name} · {s.traits.map((t) => client.traitNames[t] ?? t).join(", ")}
-                  </div>
-                </div>
-                <span className={`activity ${s.activity}`}>{s.activity}</span>
-                <button
-                  className="fire"
-                  title={`Let ${s.name} go`}
-                  aria-label={`Let ${s.name} go`}
-                  onClick={() => client.command({ type: "fire", staffId: s.id })}
-                >
-                  ×
+      {!frame ? (
+        <div className="game-loading">{t("game.loading")}</div>
+      ) : (
+        <>
+          <div className="top" ref={topRef}>
+            <TopBar frame={frame} setSpeed={setSpeed} save={() => void save()} load={() => void load()} newGame={newGame} />
+          </div>
+          <div className="banners" style={{ top: insets.top + 8, left: insets.left + 12, right: insets.right + 12 }}>
+            {frame.lab.finance.bankrupt && (
+              <div className="banner bad" role="alert">
+                {t("game.bankrupt")}
+              </div>
+            )}
+            {over ? (
+              <div className="banner">
+                {t("game.over")}{" "}
+                <button className="link" onClick={() => setEndClosed(false)}>
+                  {t("game.showSummary")}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+              </div>
+            ) : (
+              frame.speed === 0 && <div className="banner quiet">{t("game.paused")}</div>
+            )}
+          </div>
 
-      <ol className="feed" aria-live="polite">
-        {feed.map((f) => (
-          <li key={f.id} className={f.tone}>
-            {f.text}
-          </li>
-        ))}
-      </ol>
+          <Dock side="left" label={t("dock.lab")} open={leftOpen} setOpen={setLeftOpen} dockRef={leftRef} header={<h2 className="dock-title">{t("dock.lab")}</h2>}>
+            <PanelGuard name={t("goals.title")}>
+              <GoalsPanel frame={frame} send={send} />
+            </PanelGuard>
+            <PanelGuard name={t("people.title")}>
+              <StaffPanel frame={frame} send={send} />
+            </PanelGuard>
+            <PanelGuard name={t("research.title")}>
+              <ResearchPanel frame={frame} send={send} draft={draft} />
+            </PanelGuard>
+            <PanelGuard name={t("compute.title")}>
+              <ComputePanel frame={frame} send={send} />
+            </PanelGuard>
+          </Dock>
 
-      {frame?.speed === 0 && <div className="paused">Paused · Space to resume</div>}
+          <Dock
+            side="right"
+            label={t("dock.work")}
+            open={rightOpen}
+            setOpen={setRightOpen}
+            dockRef={rightRef}
+            header={
+              <div className="tabs" role="tablist" aria-label={t("dock.work")}>
+                {TABS.map((id) => {
+                  const badge = id === "models" && tab !== "models" && modelCount > modelsSeen;
+                  const busy = id === "training" && training;
+                  return (
+                    <button
+                      key={id}
+                      role="tab"
+                      id={`tab-${id}`}
+                      aria-controls={`tabpanel-${id}`}
+                      aria-selected={tab === id}
+                      className={tab === id ? "on" : ""}
+                      onClick={() => setTab(id)}
+                    >
+                      {t(TAB_KEY[id])}
+                      {badge && <span className="badge" aria-label={t("dock.newModel")} />}
+                      {busy && <span className="pulse" aria-label={t("dock.training")} />}
+                    </button>
+                  );
+                })}
+              </div>
+            }
+          >
+            <div role="tabpanel" id="tabpanel-training" aria-labelledby="tab-training" hidden={tab !== "training"}>
+              <PanelGuard name={t("run.guard.pretrain")}>
+                <RunPanel frame={frame} send={send} slot="pretrain" />
+              </PanelGuard>
+              <PanelGuard name={t("run.guard.post")}>
+                <RunPanel frame={frame} send={send} slot="post" />
+              </PanelGuard>
+              {/* Kept mounted while a run trains so the last plan is still there afterwards. */}
+              <div hidden={frame.lab.run !== null}>
+                <PanelGuard name={t("planner.title")}>
+                  <PlannerPanel frame={frame} send={send} draft={draft} setDraft={setDraft} />
+                </PanelGuard>
+              </div>
+            </div>
+            <div role="tabpanel" id="tabpanel-models" aria-labelledby="tab-models" hidden={tab !== "models"}>
+              <PanelGuard name={t("models.title")}>
+                {modelCount === 0 ? <p className="dock-empty muted">{t("dock.noModels")}</p> : <ModelsPanel frame={frame} send={send} />}
+              </PanelGuard>
+            </div>
+            <div role="tabpanel" id="tabpanel-market" aria-labelledby="tab-market" hidden={tab !== "market"}>
+              <PanelGuard name={t("api.title")}>
+                <ApiPanel frame={frame} send={send} />
+              </PanelGuard>
+              <PanelGuard name={t("rival.title")}>
+                <MarketPanel frame={frame} send={send} />
+              </PanelGuard>
+              <PanelGuard name={t("money.title")}>
+                <FinancePanel frame={frame} send={send} />
+              </PanelGuard>
+            </div>
+          </Dock>
+
+          <Feed log={log} feedRef={feedRef} left={insets.left + 12} right={insets.right + 12} />
+
+          {over && !endClosed && (
+            <EndScreen
+              frame={frame}
+              send={send}
+              notes={() => playtestNotes(frame, sessionTime())}
+              onClose={() => setEndClosed(true)}
+              onNewGame={newGame}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

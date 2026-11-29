@@ -2,12 +2,16 @@ import { Application, Container, Graphics } from "pixi.js";
 import type { Furniture, OfficeMap } from "@scaling-law/sim";
 import type { Frame } from "../sim/protocol.js";
 import { CharacterSprite } from "./character.js";
-import { C, INK, LINE, TILE, WALL } from "./palette.js";
+import { C, chipGenerationColor, INK, LINE, TILE, WALL } from "./palette.js";
+import { rackLights } from "./racks.js";
 
 /**
  * Draws the building map. Static parts (floors, walls, furniture) are drawn
  * once per map; characters and rack lights update every frame. All shapes are
  * flat vector fills with one ink outline, following the style guide.
+ *
+ * The map is still the fixed M0 layout, but it shows the game: staff walk to
+ * their desks, and racks light up with the chips the lab owns (racks.ts).
  */
 const T = TILE;
 const ink = { width: LINE, color: INK } as const;
@@ -163,7 +167,6 @@ function drawFurniture(g: Graphics, f: Furniture): void {
     case "rack": {
       shade(g, x, y, w, h, 3);
       g.roundRect(x, y, w, h, 3).fill(C.rack).stroke(ink);
-      g.rect(x + 4, y + h - 14, w - 8, 10).fill(C.rackFace);
       for (let vy = y + 6; vy < y + h - 18; vy += 5) g.moveTo(x + 6, vy).lineTo(x + w - 6, vy).stroke({ width: 1.5, color: C.vent });
       return;
     }
@@ -188,15 +191,34 @@ interface Led {
   seed: number;
 }
 
+/** One rack's front panel: a stripe in the chip's colour and three LEDs. */
+interface RackFace {
+  face: Graphics;
+  leds: Led[];
+  chip: string | null;
+  width: number;
+}
+
+/** Space the interface covers on each side of the canvas, in CSS pixels. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export class MapScene {
   readonly world = new Container();
   private readonly staticLayer = new Graphics();
   private readonly ledLayer = new Container();
   private readonly characterLayer = new Container();
   private readonly characters = new Map<number, CharacterSprite>();
-  private leds: Led[] = [];
+  private racks: RackFace[] = [];
   private map: OfficeMap | null = null;
   private speed = 0;
+  /** Whether the cluster is training or serving: racks blink only when busy. */
+  private busy = false;
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private time = 0;
   private zoom = 1;
   private fitted = 1;
@@ -205,6 +227,8 @@ export class MapScene {
   constructor(
     private readonly app: Application,
     private readonly traitName: (id: string) => string,
+    /** Chip ids oldest to newest, for rack colours. */
+    private readonly chipOrder: readonly string[],
   ) {
     this.world.addChild(this.staticLayer, this.ledLayer, this.characterLayer);
     app.stage.addChild(this.world);
@@ -226,20 +250,51 @@ export class MapScene {
     drawWalls(g, map);
 
     this.ledLayer.removeChildren().forEach((c) => c.destroy());
-    this.leds = [];
+    this.racks = [];
+    let n = 0;
     for (const f of map.furniture.filter((f) => f.kind === "rack")) {
+      const face = new Graphics();
+      face.position.set(f.x * T + 4, f.y * T + f.h * T - 14);
+      this.ledLayer.addChild(face);
+      const leds: Led[] = [];
       for (let i = 0; i < 3; i++) {
         const led = new Graphics().circle(0, 0, 2.2).fill(0xffffff);
         led.position.set(f.x * T + 9 + i * 8, f.y * T + f.h * T - 9);
         this.ledLayer.addChild(led);
-        this.leds.push({ g: led, seed: this.leds.length * 7.31 });
+        leds.push({ g: led, seed: n++ * 7.31 });
       }
+      const rack: RackFace = { face, leds, chip: null, width: f.w * T - 8 };
+      this.drawRackFace(rack);
+      this.racks.push(rack);
     }
     this.fit();
   }
 
+  /** What the map shows, for tests and debugging: people drawn and racks lit. */
+  summary(): { staff: number; litRacks: number } {
+    return { staff: this.characters.size, litRacks: this.racks.filter((r) => r.chip !== null).length };
+  }
+
+  private drawRackFace(rack: RackFace): void {
+    const width = rack.width;
+    rack.face.clear();
+    rack.face.rect(0, 0, width, 10).fill(C.rackFace);
+    if (rack.chip !== null) {
+      rack.face.rect(0, 0, width, 2.5).fill(chipGenerationColor(this.chipOrder.indexOf(rack.chip)));
+    }
+  }
+
   setFrame(frame: Frame): void {
     this.speed = frame.speed;
+    const lab = frame.lab;
+    this.busy = lab.run !== null || lab.postRun !== null || lab.api.modelId !== null;
+    const lights = rackLights(lab.cluster.chips, this.chipOrder, this.racks.length);
+    this.racks.forEach((rack, i) => {
+      const chip = lights[i] ?? null;
+      if (chip === rack.chip) return;
+      rack.chip = chip;
+      this.drawRackFace(rack);
+    });
     const seen = new Set<number>();
     for (const s of frame.staff) {
       seen.add(s.id);
@@ -266,24 +321,42 @@ export class MapScene {
     for (const c of this.characters.values()) c.update(dt, this.speed);
     // Draw order: lower on screen draws on top.
     this.characterLayer.children.sort((a, b) => a.y - b.y);
-    for (const led of this.leds) {
-      const phase = Math.sin(this.time * (this.speed > 0 ? 3 + this.speed : 0.6) + led.seed);
-      const busy = this.speed > 0 && phase > -0.2;
-      led.g.tint = led.seed % 5 < 0.6 ? C.ledAmber : busy ? C.ledGreen : C.ledOff;
+    for (const rack of this.racks) {
+      for (const led of rack.leds) {
+        if (rack.chip === null) {
+          led.g.tint = C.ledOff;
+          continue;
+        }
+        // Owned chips glow amber when idle and green while they train or serve,
+        // blinking while time runs and steady while paused.
+        if (!this.busy) {
+          led.g.tint = C.ledAmber;
+          continue;
+        }
+        const phase = Math.sin(this.time * (3 + this.speed) + led.seed);
+        led.g.tint = this.speed === 0 || phase > -0.2 ? C.ledGreen : C.ledOff;
+      }
     }
+  }
+
+  /** Sets the space the interface covers and fits the map into what is left. */
+  setInsets(insets: Insets): void {
+    this.insets = insets;
+    this.fit();
   }
 
   fit(): void {
     if (!this.map) return;
     const { width, height } = this.app.screen;
+    const { top, right, bottom, left } = this.insets;
     const mw = (this.map.width + 1.2) * T;
     const mh = (this.map.height + 1.2) * T;
-    const pad = 32;
-    // Leave room for the top bar and, on wide screens, the staff panel.
-    const right = width > 900 ? 320 : 0;
-    this.fitted = Math.min((width - pad * 2 - right) / mw, (height - pad * 2 - 64) / mh);
+    const pad = 24;
+    const w = Math.max(120, width - left - right - pad * 2);
+    const h = Math.max(120, height - top - bottom - pad * 2);
+    this.fitted = Math.min(w / mw, h / mh);
     this.zoom = 1;
-    this.applyZoom((width - right) / 2, height / 2 + 28, true);
+    this.applyZoom(left + (width - left - right) / 2, top + (height - top - bottom) / 2, true);
   }
 
   /** Centres the camera on a tile position at a zoom relative to the fitted view. */
