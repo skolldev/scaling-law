@@ -2,8 +2,11 @@ import type {
   CalendarDate,
   Command,
   Dir,
+  FieldState,
+  LabState,
   Look,
   OfficeMap,
+  RivalState,
   Role,
   SimEvent,
   Speed,
@@ -15,7 +18,7 @@ import type {
  * sim state: it gets read-only frames and sends commands back.
  */
 export type ToWorker =
-  | { type: "newGame"; seed: string; startYear: number }
+  | { type: "newGame"; seed: string; startYear: number; startingCash?: number }
   | { type: "load"; bytes: Uint8Array }
   | { type: "save"; requestId: number }
   | { type: "speed"; speed: Speed }
@@ -40,6 +43,10 @@ export interface Frame {
   era: string;
   cash: number;
   staff: StaffView[];
+  /** Copies of sim state for the prototype interface (read-only). */
+  field: FieldState;
+  lab: LabState;
+  rival: RivalState | null;
 }
 
 export type FromWorker =

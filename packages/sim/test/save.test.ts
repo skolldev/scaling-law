@@ -43,6 +43,17 @@ describe("save library", () => {
     expect(files.length).toBeGreaterThan(0);
   });
 
+  it("v1 saves from M0 gain the field clock and a rival", () => {
+    const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, "v1-m0.slsave"))));
+    const sim = new Sim(state, content);
+    const year = sim.state.clock.year;
+    sim.run(1000); // several months in the prologue era
+    for (const t of content.techniques.filter((x) => x.field_year <= year)) {
+      expect(sim.state.field.public).toContain(t.id);
+    }
+    expect(sim.state.rival).not.toBeNull();
+  });
+
   it.each(files)("%s loads and keeps running", (file) => {
     const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, file))));
     const sim = new Sim(state, content);

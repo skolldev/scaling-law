@@ -15,3 +15,4 @@ Template: **Status** (proposed, accepted, superseded by NNNN), **Context**, **De
 | [0007](0007-save-format.md) | Versioned, deflated JSON snapshots for saves | Accepted |
 | [0008](0008-2d-art-direction.md) | 2D top-down flat vector art made by the team | Accepted |
 | [0009](0009-time-model.md) | Fixed ticks, a staff day and an era-scaled calendar | Accepted |
+| [0010](0010-loss-calibration.md) | Players see a quality score; late capabilities are gated by techniques and data (gate G0) | Accepted |

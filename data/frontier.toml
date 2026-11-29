@@ -1,0 +1,90 @@
+# The historical compute frontier: FLOPs of the largest language-model
+# training run of each year, read as the value in July. Rivals in Historical
+# mode and the historical balance bot train on this curve. Rough values from
+# public estimates, not yet verified against primary sources (gate G1);
+# placeholders for balancing.
+
+[[frontier]]
+id = "y2011"
+year = 2011
+training_flops = 1e17
+
+[[frontier]]
+id = "y2012"
+year = 2012
+training_flops = 3e17
+
+[[frontier]]
+id = "y2013"
+year = 2013
+training_flops = 1e18
+
+[[frontier]]
+id = "y2014"
+year = 2014
+training_flops = 3e18
+
+[[frontier]]
+id = "y2015"
+year = 2015
+training_flops = 1e19
+
+[[frontier]]
+id = "y2016"
+year = 2016
+training_flops = 2e19
+
+[[frontier]]
+id = "y2017"
+year = 2017
+training_flops = 3e19
+
+[[frontier]]
+id = "y2018"
+year = 2018
+training_flops = 3e20
+
+[[frontier]]
+id = "y2019"
+year = 2019
+training_flops = 1e22
+
+[[frontier]]
+id = "y2020"
+year = 2020
+training_flops = 3e23
+
+[[frontier]]
+id = "y2021"
+year = 2021
+training_flops = 1e24
+
+[[frontier]]
+id = "y2022"
+year = 2022
+training_flops = 2.5e24
+
+[[frontier]]
+id = "y2023"
+year = 2023
+training_flops = 2e25
+
+[[frontier]]
+id = "y2024"
+year = 2024
+training_flops = 5e25
+
+[[frontier]]
+id = "y2025"
+year = 2025
+training_flops = 2e26
+
+[[frontier]]
+id = "y2026"
+year = 2026
+training_flops = 6e26
+
+[[frontier]]
+id = "y2027"
+year = 2027
+training_flops = 2e27

@@ -18,3 +18,8 @@ last = [
   "Schmidt", "Silva", "Tanaka", "Torres", "Ueda", "Varga", "Vega", "Weber",
   "Wright", "Xu", "Yamada", "Yilmaz", "Zhang", "Zielinski",
 ]
+labs = [
+  "Gradient Works", "Lattice Labs", "Northlight AI", "Long Context Ltd",
+  "Quiet Foundry", "Second Order", "Small Hours Collective", "Tidewater Research",
+  "Vector Hall", "Wide Basin Labs",
+]

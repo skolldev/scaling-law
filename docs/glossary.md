@@ -6,16 +6,25 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 
 | Term | Meaning | In code |
 |---|---|---|
-| **Run** | One training run of a model, from planned spec to final checkpoint. Has a compute budget, a live loss curve and run events. Not a "job" or "experiment". | `Run` (M1) |
+| **Run** | One training run of a model, from planned spec to final checkpoint. Has a compute budget, a live quality curve and run incidents. Not a "job" or "experiment". A **post-training run** starts from an existing base model and keeps its quality. | `Run`, `RunSpec` |
+| **Run incident** | Something that goes wrong (or surprisingly right) during a run: node failure, loss spike, data bug, overheating, power cap, eval surprise. The GDD calls these run events; code says incident so they are not confused with sim events. | `RunIncident` |
+| **Checkpoint** | A saved point in a run. A loss spike rolls the run back to the last one. | `Run.checkpoint` |
+| **Model** | What a finished run produces: parameters, tokens trained, quality and capabilities. | `Model` |
+| **Recipe** | What a run trains with: parameters N, tokens D, known techniques and data mix. The scaling formula turns it into quality. | `Recipe` |
+| **Quality score** | What players see instead of loss (gate G0): `80 × log10(2 / (loss − E))`, about 12 points per 10× effective compute. The 2025 frontier is near 100. | `qualityScore()` |
 | **Technique** | A research result that changes what a lab can do: a formula multiplier, a new capability, a model type or a UI unlock. Researched, published or kept secret. | `Technique`, `data/techniques.toml` |
 | **Capability** | Something a trained model can do (fluent text, chat, code...). Appears when techniques, data and loss all meet their requirements. Plays the role of features in Software Inc. | `Capability`, `data/capabilities.toml` |
-| **Field year** | The year a technique becomes public at the latest in Historical mode. The list of field years is the **field clock**. | `Technique.field_year` |
+| **Field year** | The year a technique becomes public at the latest in Historical mode (in January). The list of field years is the **field clock**. | `Technique.field_year`, `advanceFieldClock()` |
+| **Frontier** | The historical compute of the largest training run each year. Rivals and the historical bot train on it. | `data/frontier.toml`, `frontierFlops()` |
 | **Effective compute** | Training compute after technique multipliers. Effective N (parameters) and effective D (tokens) are the inputs to the scaling formula after technique and data-quality bonuses. | `compute_multiplier` |
-| **Loss** | The hidden quality number from the scaling formula, lower is better. What players see is decided at gate G0. | `scalingLoss()` |
-| **Serving capacity** | Compute set aside to answer product requests. Competes with training compute (the train-vs-serve split). | M1 |
-| **Cluster** | A set of racks joined by one interconnect tier that can run one training run or serve together. | M2 |
+| **Loss** | The hidden number from the scaling formula, lower is better. Never shown to players; they see the quality score. | `scalingLoss()` |
+| **Serving capacity** | Tokens per second the serving share of the cluster can produce with the deployed model (2N FLOPs a token). | `servingCapacity()` |
+| **Train share** | The train-vs-serve split: the share of the cluster given to training. The rest serves products. | `ClusterState.trainShare` |
+| **Going price** | The market's price per million tokens in a year. Falls every year (deflation). | `apiReferencePrice()` |
+| **Cluster** | A set of racks joined by one interconnect tier that can run one training run or serve together. M1 has one abstract cluster of chips; racks arrive in M2. | `ClusterState` |
 | **Era** | A span of years with its own time scale (how many game days a calendar month lasts). | `Era`, `data/eras.toml` |
 | **Archetype** | A rival template (Research purist, Product shop...). Rivals in a run are randomized from archetypes. | `Rival`, `data/rivals.toml` |
+| **Rival** | A computer-run lab in a game, made from an archetype with a fictional name. | `RivalState` |
 
 ## Engine terms
 

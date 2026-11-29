@@ -6,6 +6,7 @@ import {
   CONTENT_FILES,
   type Content,
   type ContentFileName,
+  type FrontierPoint,
   type Names,
 } from "./schema.js";
 
@@ -69,6 +70,7 @@ const LIST_TARGET: Record<string, ListName> = {
   trait: "traits",
   rival: "rivals",
   era: "eras",
+  frontier: "frontier",
 };
 
 function baseName(path: string): string {
@@ -86,8 +88,9 @@ export function loadContent(files: readonly ContentFile[]): LoadResult {
     traits: new Map(),
     rivals: new Map(),
     eras: new Map(),
+    frontier: new Map(),
   };
-  const names: Names = { first: [], last: [] };
+  const names: Names = { first: [], last: [], labs: [] };
   let sawNames = false;
 
   for (const file of files) {
@@ -150,6 +153,7 @@ export function loadContent(files: readonly ContentFile[]): LoadResult {
       const n = parsed.data as Names;
       names.first.push(...n.first);
       names.last.push(...n.last);
+      names.labs.push(...n.labs);
       sawNames = true;
       continue;
     }
@@ -180,6 +184,7 @@ export function loadContent(files: readonly ContentFile[]): LoadResult {
     traits: [...lists.traits.values()],
     rivals: [...lists.rivals.values()],
     eras: [...lists.eras.values()],
+    frontier: ([...lists.frontier.values()] as unknown as FrontierPoint[]).sort((a, b) => a.year - b.year),
     names,
   } as Content;
 
@@ -255,6 +260,14 @@ function checkReferences(
   for (const t of content.traits) {
     refs(t, "clashes_with", t.clashes_with, traits, "trait");
   }
+
+  if (content.frontier.length === 0) {
+    issues.push({ file: "frontier.toml", message: "missing: at least one frontier point is required" });
+  }
+  content.frontier.forEach((point, i) => {
+    const prev = content.frontier[i - 1];
+    if (prev && prev.year === point.year) at(point, "year", `two frontier points for ${point.year}`);
+  });
 
   const eras = [...content.eras].sort((a, b) => a.start_year - b.start_year);
   if (eras.length === 0) {

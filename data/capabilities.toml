@@ -1,12 +1,15 @@
 # Capabilities (GDD section 9). A capability appears when the techniques are
-# known, the data is in the mix and loss is below the threshold. Loss
-# thresholds are placeholders until gate G0 (loss calibration) in M1.
+# known, the data is in the mix and the model's quality score reaches
+# min_quality. Gate G0 (ADR 0010): players see a quality score, not raw loss,
+# and late capabilities depend mostly on techniques and data, with quality as
+# a floor. Quality is about 12 points per 10x effective compute; the 2020
+# frontier is near 70 and the 2025 frontier near 100. Floors are placeholders.
 # Submarket weights: consumers, developers, enterprise.
 
 [[capability]]
 id = "fluent_text"
 name = "Fluent text"
-loss_threshold = 3.0
+min_quality = 20
 required_techniques = ["generative_pretraining"]
 required_data = ["web_crawl"]
 submarkets = { consumers = 0.3, developers = 0.4, enterprise = 0.3 }
@@ -14,6 +17,7 @@ submarkets = { consumers = 0.3, developers = 0.4, enterprise = 0.3 }
 [[capability]]
 id = "instruction_following"
 name = "Instruction following"
+min_quality = 45
 required_techniques = ["instruction_tuning_rlhf"]
 required_data = ["human_labeled"]
 required_capabilities = ["fluent_text"]
@@ -22,6 +26,7 @@ submarkets = { consumers = 0.4, developers = 0.4, enterprise = 0.4 }
 [[capability]]
 id = "chat"
 name = "Chat"
+min_quality = 60
 required_techniques = ["instruction_tuning_rlhf", "chat_assistant"]
 required_data = ["preference"]
 required_capabilities = ["instruction_following"]
@@ -30,7 +35,7 @@ submarkets = { consumers = 0.9, developers = 0.3, enterprise = 0.4 }
 [[capability]]
 id = "code"
 name = "Code"
-loss_threshold = 2.1
+min_quality = 60
 required_techniques = ["code_models"]
 required_data = ["code"]
 required_capabilities = ["fluent_text"]
@@ -39,6 +44,7 @@ submarkets = { consumers = 0.1, developers = 0.9, enterprise = 0.5 }
 [[capability]]
 id = "tool_use"
 name = "Tool use"
+min_quality = 60
 required_techniques = ["function_calling"]
 required_data = ["human_labeled"]
 required_capabilities = ["instruction_following"]
@@ -47,6 +53,7 @@ submarkets = { consumers = 0.2, developers = 0.8, enterprise = 0.7 }
 [[capability]]
 id = "long_context"
 name = "Long context"
+min_quality = 55
 required_techniques = ["efficient_attention"]
 required_data = ["books_papers"]
 submarkets = { consumers = 0.2, developers = 0.6, enterprise = 0.8 }
@@ -54,6 +61,7 @@ submarkets = { consumers = 0.2, developers = 0.6, enterprise = 0.8 }
 [[capability]]
 id = "vision"
 name = "Vision"
+min_quality = 55
 required_techniques = ["image_text_models"]
 required_data = ["licensed_media"]
 submarkets = { consumers = 0.7, developers = 0.4, enterprise = 0.4 }
@@ -61,7 +69,7 @@ submarkets = { consumers = 0.7, developers = 0.4, enterprise = 0.4 }
 [[capability]]
 id = "reasoning"
 name = "Step-by-step reasoning"
-loss_threshold = 1.9
+min_quality = 85
 required_techniques = ["reasoning_rl"]
 required_data = ["synthetic"]
 required_capabilities = ["instruction_following"]
@@ -70,6 +78,7 @@ submarkets = { consumers = 0.3, developers = 0.8, enterprise = 0.8 }
 [[capability]]
 id = "computer_use"
 name = "Computer use"
+min_quality = 90
 required_techniques = ["computer_use"]
 required_capabilities = ["vision", "reasoning"]
 submarkets = { consumers = 0.4, developers = 0.6, enterprise = 0.9 }

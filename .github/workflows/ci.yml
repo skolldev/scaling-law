@@ -28,6 +28,13 @@ jobs:
       - run: pnpm validate-data
       - run: pnpm field-clock
       - run: pnpm test
+      - name: Historical bot report
+        run: pnpm bot:historical --json out/bot/historical.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-bot
+          path: out/bot
+          retention-days: 30
       - run: pnpm build
       - uses: actions/upload-artifact@v4
         with:

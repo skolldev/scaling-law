@@ -15,6 +15,8 @@
     "field-clock": "pnpm --filter @scaling-law/tools field-clock",
     "determinism": "pnpm --filter @scaling-law/tools determinism",
     "headless": "pnpm --filter @scaling-law/tools headless",
+    "bot:historical": "pnpm --filter @scaling-law/tools bot:historical",
+    "calibration": "pnpm --filter @scaling-law/tools calibration",
     "dev": "pnpm --filter @scaling-law/client dev",
     "build": "pnpm --filter @scaling-law/client build",
     "desktop:dev": "pnpm --filter @scaling-law/desktop dev",

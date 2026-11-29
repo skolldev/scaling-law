@@ -4,10 +4,14 @@ import type { Content } from "./content/schema.js";
 import { invariant } from "./debug.js";
 import { EventBus, type SimEvent } from "./events.js";
 import { createTestMap, type OfficeMap } from "./map.js";
-import { addCents, checkCents, dollars, subCents, type Cents } from "./money.js";
+import { addCents, checkCents, dollars, type Cents } from "./money.js";
 import { Prng, seedPrng, type PrngState } from "./prng.js";
 import type { Role } from "./roles.js";
 import { createStaff, updateStaff, type Staff } from "./staff.js";
+import { createLab, type FieldState, type LabState, type RivalState } from "./lab.js";
+import { advanceFieldClock } from "./research.js";
+import { createRival } from "./rival.js";
+import { applyLabCommand, isLabCommand, labTick, type LabContext } from "./labsim.js";
 
 /**
  * The whole simulation state. Plain data only (no classes, Maps or functions),
@@ -22,10 +26,20 @@ export interface SimState {
   settings: {
     /** Player's time stretch: months last at least this many game days. */
     minGameDaysPerMonth: number;
+    /** Difficulty: multiplier on run incident rates (0 turns them off). */
+    incidentRate: number;
+    /** Whether rival labs take part. */
+    rivals: boolean;
   };
   staff: Staff[];
   nextStaffId: number;
   map: OfficeMap;
+  /** Techniques everyone knows (the field clock and published research). */
+  field: FieldState;
+  /** The player's lab: research, cluster, runs, models, products, finance. */
+  lab: LabState;
+  /** The prototype's one rival lab, or null before it appears. */
+  rival: RivalState | null;
   /** Commands scheduled for future ticks, in (tick, seq) order. */
   pending: ScheduledCommand[];
   nextSeq: number;
@@ -38,6 +52,12 @@ export interface CreateSimOptions {
   startingCash?: Cents;
   /** Roles of the starting staff. Defaults to five mixed roles. */
   startingStaff?: Role[];
+  /** Difficulty: multiplier on run incident rates. Defaults to 1. */
+  incidentRate?: number;
+  /** Whether a rival lab takes part. Defaults to true. */
+  rival?: boolean;
+  /** Rival archetype id. Defaults to a random one available in the start year. */
+  rivalArchetype?: string;
 }
 
 export const DEFAULT_START_YEAR = 2011;
@@ -58,15 +78,21 @@ export function createInitialState(opts: CreateSimOptions): SimState {
   for (const role of opts.startingStaff ?? DEFAULT_STARTING_STAFF) {
     staff.push(createStaff(rng, opts.content, map, staff, { id: nextStaffId++, role, seated: true }));
   }
+  const startYear = opts.startYear ?? DEFAULT_START_YEAR;
+  const field: FieldState = { public: [] };
+  advanceFieldClock(opts.content, field, startYear, () => {});
   return {
     seed: opts.seed,
-    clock: createClock(opts.startYear ?? DEFAULT_START_YEAR),
+    clock: createClock(startYear),
     rng: rngState,
     cash: checkCents(opts.startingCash ?? dollars(500_000)),
-    settings: { minGameDaysPerMonth: 0 },
+    settings: { minGameDaysPerMonth: 0, incidentRate: opts.incidentRate ?? 1, rivals: opts.rival ?? true },
     staff,
     nextStaffId,
     map,
+    field,
+    lab: createLab(),
+    rival: opts.rival === false ? null : createRival(opts.content, rng, startYear, 0, opts.rivalArchetype),
     pending: [],
     nextSeq: 0,
   };
@@ -126,7 +152,7 @@ export class Sim {
     }
 
     const { newMonth } = advanceClock(s.clock, this.content, s.settings.minGameDaysPerMonth, this.emit);
-    if (newMonth) this.payMonthlyCosts();
+    labTick(this.labContext(), newMonth);
     updateStaff(s.staff, s.map, this.rng);
 
     invariant(s.clock.tick === tick, "clock did not advance exactly one tick");
@@ -145,6 +171,10 @@ export class Sim {
     this.events.emit(event);
   };
 
+  private labContext(): LabContext {
+    return { state: this.state, content: this.content, rng: this.rng, emit: this.emit };
+  }
+
   private reject(command: unknown, reason: string): void {
     this.emit({ type: "commandRejected", command, reason });
   }
@@ -156,6 +186,11 @@ export class Sim {
       return;
     }
     const s = this.state;
+    if (isLabCommand(command)) {
+      const reason = applyLabCommand(this.labContext(), command);
+      if (reason) this.reject(command, reason);
+      return;
+    }
     switch (command.type) {
       case "hire": {
         const person = createStaff(this.rng, this.content, s.map, s.staff, {
@@ -185,13 +220,5 @@ export class Sim {
         s.settings.minGameDaysPerMonth = command.minGameDaysPerMonth;
         break;
     }
-  }
-
-  private payMonthlyCosts(): void {
-    const s = this.state;
-    let total = 0;
-    for (const person of s.staff) total = addCents(total, Math.round(person.annualSalary / 12));
-    s.cash = subCents(s.cash, total);
-    this.emit({ type: "salariesPaid", cents: total });
   }
 }

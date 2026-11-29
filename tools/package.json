@@ -9,6 +9,8 @@
     "field-clock": "tsx src/field-clock.ts",
     "determinism": "tsx src/determinism.ts",
     "headless": "tsx src/headless.ts",
+    "bot:historical": "tsx src/historical-bot.ts",
+    "calibration": "tsx src/calibration.ts",
     "make-save-fixture": "tsx src/make-save-fixture.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

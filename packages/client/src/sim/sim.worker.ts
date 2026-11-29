@@ -59,6 +59,9 @@ function frame(): Frame {
       face: p.face,
       activity: p.activity,
     })),
+    field: s.field,
+    lab: s.lab,
+    rival: s.rival,
   };
 }
 
@@ -92,7 +95,7 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
   try {
     switch (msg.type) {
       case "newGame":
-        start(Sim.create({ seed: msg.seed, content, startYear: msg.startYear }));
+        start(Sim.create({ seed: msg.seed, content, startYear: msg.startYear, startingCash: msg.startingCash }));
         break;
       case "load":
         start(new Sim(loadGame(msg.bytes), content));
@@ -110,7 +113,16 @@ ctx.onmessage = (e: MessageEvent<ToWorker>) => {
       case "command": {
         const error = validateCommand(msg.command);
         if (error) throw new Error(error);
-        sim?.enqueue(msg.command);
+        if (!sim) break;
+        sim.enqueue(msg.command);
+        // Commands apply at the start of the next tick. While paused, run that
+        // one tick (5 in-game minutes) so the player sees the result at once;
+        // the sim still only changes inside step(), so replays stay exact.
+        if (speed === 0) {
+          const events = sim.step();
+          post({ type: "frame", frame: frame() });
+          if (events.length > 0) post({ type: "events", events });
+        }
         break;
       }
     }

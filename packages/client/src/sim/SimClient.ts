@@ -50,8 +50,8 @@ export class SimClient {
     }
   }
 
-  newGame(seed: string, startYear: number): void {
-    this.send({ type: "newGame", seed, startYear });
+  newGame(seed: string, startYear: number, startingCash?: number): void {
+    this.send({ type: "newGame", seed, startYear, startingCash });
   }
 
   load(bytes: Uint8Array): void {

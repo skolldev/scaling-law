@@ -49,8 +49,12 @@ export const techniqueSchema = z
     publishable: z.boolean().default(true),
     /** Player-facing summary of what it unlocks. */
     unlocks: z.string().min(1),
-    /** Multiplier on effective compute. Placeholder. */
+    /** Multiplier on effective compute, split evenly between effective N and D. Placeholder. */
     compute_multiplier: z.number().positive().default(1),
+    /** Multiplier on effective N only (mixture of experts). Placeholder. */
+    params_multiplier: z.number().positive().default(1),
+    /** Multiplier on effective D only (data techniques). Placeholder. */
+    data_multiplier: z.number().positive().default(1),
   })
   .strict();
 
@@ -75,8 +79,11 @@ export const capabilitySchema = z
   .object({
     id,
     name: z.string().min(1),
-    /** Loss the model must be below. Placeholder until gate G0. */
-    loss_threshold: z.number().positive().optional(),
+    /**
+     * Quality score the model must reach (gate G0, ADR 0010). A floor only:
+     * late capabilities are mostly gated by techniques and data. Placeholder.
+     */
+    min_quality: z.number().min(0).optional(),
     required_techniques: z.array(id).default([]),
     required_data: z.array(id).default([]),
     required_capabilities: z.array(id).default([]),
@@ -136,10 +143,21 @@ export const eraSchema = z
   })
   .strict();
 
+export const frontierSchema = z
+  .object({
+    id,
+    year,
+    /** FLOPs of the largest language-model training run that year (as of July). Placeholder. */
+    training_flops: z.number().positive(),
+  })
+  .strict();
+
 export const namesSchema = z
   .object({
     first: z.array(z.string().min(1)).min(1),
     last: z.array(z.string().min(1)).min(1),
+    /** Fictional lab names for rivals. */
+    labs: z.array(z.string().min(1)).default([]),
   })
   .strict();
 
@@ -150,6 +168,7 @@ export type DataSource = z.infer<typeof dataSourceSchema>;
 export type Trait = z.infer<typeof traitSchema>;
 export type Rival = z.infer<typeof rivalSchema>;
 export type Era = z.infer<typeof eraSchema>;
+export type FrontierPoint = z.infer<typeof frontierSchema>;
 export type Names = z.infer<typeof namesSchema>;
 
 /** Content files keyed by file name. `key` is the table name inside the file. */
@@ -161,6 +180,7 @@ export const CONTENT_FILES = {
   "traits.toml": { key: "trait", list: true, schema: traitSchema },
   "rivals.toml": { key: "rival", list: true, schema: rivalSchema },
   "eras.toml": { key: "era", list: true, schema: eraSchema },
+  "frontier.toml": { key: "frontier", list: true, schema: frontierSchema },
   "names.toml": { key: "names", list: false, schema: namesSchema },
 } as const;
 
@@ -174,5 +194,7 @@ export interface Content {
   traits: Trait[];
   rivals: Rival[];
   eras: Era[];
+  /** Sorted by year. */
+  frontier: FrontierPoint[];
   names: Names;
 }

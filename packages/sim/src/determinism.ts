@@ -21,11 +21,19 @@ export interface Scenario {
 }
 
 export const DETERMINISM_SCENARIO: Scenario = {
-  seed: "determinism-v1",
+  seed: "determinism-v2",
   startYear: 2011,
   ticks: 40_000,
   commands: [
     { tick: 5, command: { type: "hire", role: "researcher" } },
+    // M1 lab systems: chips, research, runs with incidents, funding.
+    { tick: 6, command: { type: "buyChips", chip: "gaming_gpu", count: 400 } },
+    { tick: 7, command: { type: "queueResearch", technique: "deep_gpu_networks" } },
+    { tick: 8, command: { type: "startRun", spec: { name: "Det 1", params: 5e7, tokens: 1e9, data: ["web_crawl", "books_papers"], checkpointEvery: 0.05, baseModelId: null } } },
+    { tick: 9_001, command: { type: "setTrainShare", share: 0.6 } },
+    { tick: 19_999, command: { type: "grantCash", cents: 3_000_000_000 } },
+    { tick: 20_000, command: { type: "startRun", spec: { name: "Det 2", params: 2e8, tokens: 4e9, data: ["web_crawl", "code"], checkpointEvery: 0.1, baseModelId: null } } },
+    { tick: 25_000, command: { type: "raiseFunding" } },
     { tick: 300, command: { type: "hire", role: "infra_engineer" } },
     { tick: 301, command: { type: "hire", role: "go_to_market" } },
     { tick: 2_000, command: { type: "fire", staffId: 2 } },

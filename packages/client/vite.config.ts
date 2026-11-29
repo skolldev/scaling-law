@@ -25,6 +25,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(here, "index.html"),
+        prototype: resolve(here, "prototype.html"),
         determinism: resolve(here, "determinism.html"),
       },
     },

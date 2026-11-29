@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { monthlyNet, SPEEDS, type Command, type Speed } from "@scaling-law/sim";
+import { readQuickSave, writeQuickSave } from "../saves.js";
+import type { Frame } from "../sim/protocol.js";
+import { SimClient } from "../sim/SimClient.js";
+import { content } from "./content.js";
+import { describeEvent, type Tone } from "./describe.js";
+import { money, MONTHS } from "./format.js";
+import {
+  ApiPanel,
+  ComputePanel,
+  FinancePanel,
+  MarketPanel,
+  ModelsPanel,
+  Panel,
+  PlannerPanel,
+  ResearchPanel,
+  RunPanel,
+  StaffPanel,
+} from "./panels.js";
+
+/**
+ * The M1 prototype: a plain debug interface over the real sim, with no map.
+ * It answers one question (is planning and running a training run fun on its
+ * own?) and will be thrown away; the sim code underneath stays.
+ */
+const START_YEAR = 2017;
+const STARTING_CASH_CENTS = 5_000_000 * 100;
+/** The interface redraws at most this often; the sim runs at full speed in the worker. */
+const REDRAW_MS = 120;
+
+interface LogItem {
+  id: number;
+  date: string;
+  text: string;
+  tone: Tone;
+}
+
+let logId = 0;
+
+export function Prototype() {
+  const [client] = useState(() => new SimClient());
+  const [frame, setFrame] = useState<Frame | null>(null);
+  const [log, setLog] = useState<LogItem[]>([]);
+  const latest = useRef<Frame | null>(null);
+  const dirty = useRef(false);
+
+  const addLog = useCallback((text: string, tone: Tone) => {
+    const f = latest.current;
+    const date = f ? `${MONTHS[f.date.month - 1]} ${f.date.year}` : "";
+    setLog((l) => [{ id: ++logId, date, text, tone }, ...l].slice(0, 120));
+  }, []);
+
+  const newGame = useCallback(() => {
+    setLog([]);
+    client.newGame(`proto-${Date.now().toString(36)}`, START_YEAR, STARTING_CASH_CENTS);
+    client.setSpeed(0);
+  }, [client]);
+
+  useEffect(() => {
+    const offFrame = client.onFrame((f) => {
+      latest.current = f;
+      dirty.current = true;
+    });
+    const timer = setInterval(() => {
+      if (dirty.current) {
+        dirty.current = false;
+        setFrame(latest.current);
+      }
+    }, REDRAW_MS);
+    const offEvents = client.onEvents((events) => {
+      for (const e of events) {
+        const d = describeEvent(e, content);
+        if (d) addLog(d.text, d.tone);
+      }
+    });
+    const offError = client.onError((m) => addLog(`Error: ${m}`, "bad"));
+    newGame();
+    return () => {
+      offFrame();
+      offEvents();
+      offError();
+      clearInterval(timer);
+    };
+  }, [client, addLog, newGame]);
+
+  const send = useCallback((command: Command) => client.command(command), [client]);
+  const setSpeed = useCallback((s: Speed) => client.setSpeed(s), [client]);
+
+  const save = useCallback(async () => {
+    const bytes = await client.save();
+    addLog(`Saved to ${await writeQuickSave(bytes)}.`, "good");
+  }, [client, addLog]);
+
+  const load = useCallback(async () => {
+    const bytes = await readQuickSave();
+    if (!bytes) return addLog("No quick save yet.", "bad");
+    client.load(bytes);
+    addLog("Quick save loaded.", "good");
+  }, [client, addLog]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
+      const current = latest.current?.speed ?? 0;
+      if (e.code === "Space") {
+        e.preventDefault();
+        setSpeed(current === 0 ? 1 : 0);
+      } else if (e.key === "1") setSpeed(1);
+      else if (e.key === "2") setSpeed(2);
+      else if (e.key === "3") setSpeed(4);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setSpeed]);
+
+  if (!frame) return <div className="proto loading">Starting the lab…</div>;
+
+  const d = frame.date;
+  const net = monthlyNet(frame.lab.finance.lastMonth);
+
+  return (
+    <div className="proto">
+      <header className="topbar" role="toolbar" aria-label="Game controls">
+        <div className="brand">
+          <img src="./favicon.svg" alt="" width="20" height="20" />
+          <span>Scaling Law</span>
+          <span className="tag">prototype</span>
+        </div>
+        <div className="date">
+          {d.day} {MONTHS[d.month - 1]} {d.year}
+          <span className="muted small"> · {frame.era}</span>
+        </div>
+        <div className="speeds" role="group" aria-label="Speed">
+          {SPEEDS.map((s) => (
+            <button
+              key={s}
+              className={frame.speed === s ? "on" : ""}
+              aria-pressed={frame.speed === s}
+              title={s === 0 ? "Pause (Space)" : `${s}× speed (${s === 4 ? 3 : s})`}
+              onClick={() => setSpeed(s)}
+            >
+              {s === 0 ? "❚❚" : `${s}×`}
+            </button>
+          ))}
+        </div>
+        <div className={`cash ${frame.cash < 0 ? "bad" : ""}`} title="Cash on hand">
+          {money(frame.cash)}
+          <span className={`small ${net < 0 ? "bad" : "good"}`}> {money(net)}/mo</span>
+        </div>
+        <div className="spacer" />
+        <button onClick={() => void save()}>Save</button>
+        <button onClick={() => void load()}>Load</button>
+        <button onClick={newGame}>New game</button>
+      </header>
+
+      {frame.lab.finance.bankrupt && (
+        <div className="banner bad" role="alert">
+          Your lab ran out of money. Raise funding if you still can, or start a new game.
+        </div>
+      )}
+      {frame.speed === 0 && <div className="banner">Paused. Press Space or pick a speed to run time.</div>}
+
+      <main className="grid">
+        <div className="col">
+          <StaffPanel frame={frame} send={send} />
+          <ResearchPanel frame={frame} send={send} />
+          <ComputePanel frame={frame} send={send} />
+        </div>
+        <div className="col wide">
+          <RunPanel frame={frame} send={send} />
+          {/* Kept mounted while a run trains so the last plan is still there afterwards. */}
+          <div hidden={frame.lab.run !== null}>
+            <PlannerPanel frame={frame} send={send} />
+          </div>
+          <ModelsPanel frame={frame} send={send} />
+        </div>
+        <div className="col">
+          <ApiPanel frame={frame} send={send} />
+          <MarketPanel frame={frame} send={send} />
+          <FinancePanel frame={frame} send={send} />
+          <Panel title="What happened" className="log">
+            <ol aria-live="polite">
+              {log.map((l) => (
+                <li key={l.id} className={l.tone}>
+                  <span className="muted small">{l.date}</span> {l.text}
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        </div>
+      </main>
+    </div>
+  );
+}

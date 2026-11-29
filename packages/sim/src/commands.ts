@@ -1,3 +1,4 @@
+import type { RunSpec } from "./lab.js";
 import { isRole, type Role } from "./roles.js";
 
 /**
@@ -9,7 +10,21 @@ export type Command =
   | { type: "hire"; role: Role }
   | { type: "fire"; staffId: number }
   | { type: "grantCash"; cents: number }
-  | { type: "setTimeStretch"; minGameDaysPerMonth: number };
+  | { type: "setTimeStretch"; minGameDaysPerMonth: number }
+  | { type: "queueResearch"; technique: string }
+  | { type: "cancelResearch"; technique: string }
+  | { type: "publishTechnique"; technique: string }
+  | { type: "buyChips"; chip: string; count: number }
+  | { type: "sellChips"; chip: string; count: number }
+  | { type: "setTrainShare"; share: number }
+  | { type: "startRun"; spec: RunSpec }
+  | { type: "stopRun" }
+  | { type: "cancelRun" }
+  | { type: "rollbackRun" }
+  | { type: "extendRun"; tokens: number }
+  | { type: "deployModel"; modelId: number | null }
+  | { type: "setApiPrice"; priceCents: number }
+  | { type: "raiseFunding" };
 
 export type CommandType = Command["type"];
 
@@ -39,7 +54,44 @@ export function validateCommand(value: unknown): string | null {
         ? null
         : "minGameDaysPerMonth must be between 0 and 4";
     }
+    case "queueResearch":
+    case "cancelResearch":
+    case "publishTechnique":
+      return typeof c.technique === "string" ? null : "technique must be a string";
+    case "buyChips":
+    case "sellChips":
+      if (typeof c.chip !== "string") return "chip must be a string";
+      return Number.isSafeInteger(c.count) && (c.count as number) > 0 ? null : "count must be a positive integer";
+    case "setTrainShare":
+      return typeof c.share === "number" && c.share >= 0 && c.share <= 1 ? null : "share must be between 0 and 1";
+    case "startRun":
+      return validateRunSpecShape(c.spec);
+    case "stopRun":
+    case "cancelRun":
+    case "rollbackRun":
+    case "raiseFunding":
+      return null;
+    case "extendRun":
+      return typeof c.tokens === "number" && c.tokens > 0 && Number.isFinite(c.tokens) ? null : "tokens must be positive";
+    case "deployModel":
+      return c.modelId === null || Number.isSafeInteger(c.modelId) ? null : "modelId must be an integer or null";
+    case "setApiPrice":
+      return Number.isSafeInteger(c.priceCents) && (c.priceCents as number) > 0 && (c.priceCents as number) <= 1e9
+        ? null
+        : "priceCents must be a positive whole number of cents";
     default:
       return `unknown command type ${String(c.type)}`;
   }
+}
+
+function validateRunSpecShape(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return "spec must be an object";
+  const v = value as Record<string, unknown>;
+  if (typeof v.name !== "string") return "spec.name must be a string";
+  for (const key of ["params", "tokens", "checkpointEvery"]) {
+    if (typeof v[key] !== "number" || !Number.isFinite(v[key])) return `spec.${key} must be a number`;
+  }
+  if (!Array.isArray(v.data) || !v.data.every((d) => typeof d === "string")) return "spec.data must be a list of ids";
+  if (v.baseModelId !== null && !Number.isSafeInteger(v.baseModelId)) return "spec.baseModelId must be an integer or null";
+  return null;
 }

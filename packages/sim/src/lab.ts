@@ -1,0 +1,210 @@
+import type { Cents } from "./money.js";
+
+/**
+ * State of the player's lab and the field around it (M1 prototype scope,
+ * milestone plan). Plain JSON data, part of SimState and every save.
+ *
+ * Calendar dates inside the lab are month indexes (year * 12 + month), since
+ * how many ticks a month lasts depends on the era.
+ */
+
+export interface ChipStack {
+  chip: string;
+  count: number;
+}
+
+/** The one cluster of the prototype: owned chips and the train-vs-serve split. */
+export interface ClusterState {
+  chips: ChipStack[];
+  /** Share of the cluster given to training, 0 to 1. The rest serves products. */
+  trainShare: number;
+}
+
+export interface ResearchItem {
+  technique: string;
+  points: number;
+}
+
+export interface ResearchState {
+  /** Researchers work on the first item whose prerequisites are known. */
+  queue: ResearchItem[];
+}
+
+/** What the player asks for when starting a run. */
+export interface RunSpec {
+  name: string;
+  /** Parameters N. Ignored for post-training runs, which keep the base model's N. */
+  params: number;
+  /** Training tokens D. */
+  tokens: number;
+  data: string[];
+  /** Checkpoint every this share of the run (0.02 to 0.5). More often costs speed. */
+  checkpointEvery: number;
+  /** Post-training run on this model, or null for pretraining. */
+  baseModelId: number | null;
+}
+
+export const RUN_INCIDENTS = [
+  "node_failure",
+  "loss_spike",
+  "data_bug",
+  "overheating",
+  "power_cap",
+  "eval_surprise",
+] as const;
+export type RunIncident = (typeof RUN_INCIDENTS)[number];
+
+export interface RunSample {
+  /** Share of planned compute done, 0 to 1. */
+  progress: number;
+  quality: number;
+}
+
+export interface Run {
+  spec: RunSpec;
+  /** Techniques known when the run started: the recipe it trains with. */
+  techniques: string[];
+  startedMonth: number;
+  flopsNeeded: number;
+  flopsDone: number;
+  /** FLOPs done at the last checkpoint. A loss spike or a rollback returns here. */
+  checkpoint: number;
+  /** Multiplier on effective D from data bugs. */
+  dataPenalty: number;
+  /** Quality bonus (or malus) from eval surprises, for capability checks only. */
+  surprise: number;
+  /** Ticks left before a node failure is repaired. */
+  pausedTicks: number;
+  /** Speed factor from overheating or power caps, and how long it lasts. */
+  throttle: number;
+  throttleTicks: number;
+  samples: RunSample[];
+  incidents: { kind: RunIncident; month: number }[];
+}
+
+export interface Model {
+  id: number;
+  name: string;
+  params: number;
+  /** Tokens actually trained on (less than planned if stopped early). */
+  tokens: number;
+  data: string[];
+  techniques: string[];
+  quality: number;
+  capabilities: string[];
+  month: number;
+  baseModelId: number | null;
+}
+
+export interface ApiState {
+  /** Deployed model, or null when the API is offline. */
+  modelId: number | null;
+  /** Price per million tokens, whole cents. */
+  priceCents: Cents;
+  /** Demand the API has won, tokens per second. Moves toward the market's offer. */
+  users: number;
+  /** Last tick's numbers, for the view. Tokens per second. */
+  demand: number;
+  capacity: number;
+  served: number;
+}
+
+export interface MonthLedger {
+  salaries: Cents;
+  compute: Cents;
+  data: Cents;
+  chips: Cents;
+  revenue: Cents;
+}
+
+export interface FinanceState {
+  /** Revenue earned this month in fractional cents; paid out at month end. */
+  accruedCents: number;
+  month: MonthLedger;
+  lastMonth: MonthLedger;
+  fundingRaised: boolean;
+  equitySold: number;
+  bankrupt: boolean;
+}
+
+export interface LabState {
+  research: ResearchState;
+  /** Techniques the lab found and has not published. They still count as known. */
+  secret: string[];
+  published: string[];
+  reputation: number;
+  cluster: ClusterState;
+  run: Run | null;
+  models: Model[];
+  nextModelId: number;
+  api: ApiState;
+  finance: FinanceState;
+}
+
+export interface FieldState {
+  /** Techniques everyone knows, in the order they went public. */
+  public: string[];
+}
+
+export interface RivalModel {
+  name: string;
+  quality: number;
+  capabilities: string[];
+  params: number;
+  month: number;
+}
+
+export interface RivalState {
+  archetype: string;
+  name: string;
+  secret: string[];
+  model: RivalModel | null;
+  modelsReleased: number;
+  nextReleaseMonth: number;
+  /** Price per million tokens, whole cents. */
+  priceCents: Cents;
+  /** Last tick's share of the API market, for the view. */
+  share: number;
+}
+
+export function emptyLedger(): MonthLedger {
+  return { salaries: 0, compute: 0, data: 0, chips: 0, revenue: 0 };
+}
+
+export function createLab(): LabState {
+  return {
+    research: { queue: [] },
+    secret: [],
+    published: [],
+    reputation: 0,
+    cluster: { chips: [], trainShare: 1 },
+    run: null,
+    models: [],
+    nextModelId: 1,
+    api: { modelId: null, priceCents: 2000, users: 0, demand: 0, capacity: 0, served: 0 },
+    finance: {
+      accruedCents: 0,
+      month: emptyLedger(),
+      lastMonth: emptyLedger(),
+      fundingRaised: false,
+      equitySold: 0,
+      bankrupt: false,
+    },
+  };
+}
+
+export function monthIndex(year: number, month: number): number {
+  return year * 12 + month;
+}
+
+/** Public techniques plus a lab's own secrets. */
+export function knownTechniques(field: FieldState, secret: readonly string[]): string[] {
+  const known = [...field.public];
+  for (const t of secret) if (!known.includes(t)) known.push(t);
+  return known;
+}
+
+/** Techniques the player's lab can use. */
+export function labKnows(field: FieldState, lab: LabState): string[] {
+  return knownTechniques(field, lab.secret);
+}

@@ -114,7 +114,7 @@ research_cost = 120
 prerequisites = ["deep_gpu_networks"]
 specialization = "pretraining"
 unlocks = "Effective N grows faster than compute"
-compute_multiplier = 1.3
+params_multiplier = 1.6
 
 [[technique]]
 id = "generative_pretraining"

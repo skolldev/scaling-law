@@ -17,7 +17,7 @@ import type { SimState } from "./sim.js";
  * When the state shape changes: bump SAVE_VERSION and add a migration from the
  * previous version. Every save in packages/sim/test/saves must still load.
  */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const MAGIC = [0x53, 0x4c, 0x41, 0x57]; // "SLAW"
 const HEADER_BYTES = 8;
 
@@ -29,11 +29,39 @@ export class SaveError extends Error {
 type RawState = Record<string, unknown>;
 
 /**
- * migrations[n] turns a version-n state into a version-(n+1) state.
- * Example for a future version 2:
- *   1: (s) => ({ ...s, research: { queue: [] } }),
+ * migrations[n] turns a version-n state into a version-(n+1) state. Each one
+ * writes literal values, never calls today's constructors, so it keeps
+ * producing exactly the version it was written for.
  */
-export const migrations: Record<number, (state: RawState) => RawState> = {};
+export const migrations: Record<number, (state: RawState) => RawState> = {
+  // v2 (M1): the field clock, the lab and the rival. The field clock catches
+  // up and the rival appears on the first new month after loading.
+  1: (s) => ({
+    ...s,
+    settings: { ...(s.settings as RawState), incidentRate: 1, rivals: true },
+    field: { public: [] },
+    lab: {
+      research: { queue: [] },
+      secret: [],
+      published: [],
+      reputation: 0,
+      cluster: { chips: [], trainShare: 1 },
+      run: null,
+      models: [],
+      nextModelId: 1,
+      api: { modelId: null, priceCents: 2000, users: 0, demand: 0, capacity: 0, served: 0 },
+      finance: {
+        accruedCents: 0,
+        month: { salaries: 0, compute: 0, data: 0, chips: 0, revenue: 0 },
+        lastMonth: { salaries: 0, compute: 0, data: 0, chips: 0, revenue: 0 },
+        fundingRaised: false,
+        equitySold: 0,
+        bankrupt: false,
+      },
+    },
+    rival: null,
+  }),
+};
 
 export function saveGame(state: SimState): Uint8Array {
   const json = strToU8(JSON.stringify(state));
@@ -69,7 +97,7 @@ export function loadGame(bytes: Uint8Array): SimState {
     if (!migrate) throw new SaveError(`no migration from save version ${v}`);
     raw = migrate(raw);
   }
-  for (const key of ["seed", "clock", "rng", "cash", "staff", "map", "pending"]) {
+  for (const key of ["seed", "clock", "rng", "cash", "staff", "map", "field", "lab", "pending"]) {
     if (!(key in raw)) throw new SaveError(`save is missing "${key}"`);
   }
   return raw as unknown as SimState;

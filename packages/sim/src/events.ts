@@ -1,3 +1,4 @@
+import type { RunIncident } from "./lab.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -13,7 +14,16 @@ export type SimEvent =
   | { type: "staffFired"; staffId: number; name: string }
   | { type: "salariesPaid"; cents: number }
   | { type: "cashGranted"; cents: number }
-  | { type: "commandRejected"; command: unknown; reason: string };
+  | { type: "commandRejected"; command: unknown; reason: string }
+  | { type: "techniquePublic"; technique: string; how: "field" | "published" | "leaked" | "rival" }
+  | { type: "researchCompleted"; technique: string }
+  | { type: "bankrupt" }
+  | { type: "runStarted"; name: string; flops: number }
+  | { type: "runIncident"; kind: RunIncident }
+  | { type: "runFinished"; modelId: number; name: string; quality: number; capabilities: string[] }
+  | { type: "runCancelled"; name: string }
+  | { type: "fundingRaised"; cents: number; valuation: number }
+  | { type: "rivalModelReleased"; rival: string; name: string; quality: number; capabilities: string[] };
 
 export type SimEventType = SimEvent["type"];
 export type EventOf<T extends SimEventType> = Extract<SimEvent, { type: T }>;
