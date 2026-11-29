@@ -4,7 +4,7 @@ import {
   LATE_ROUND_SHARE,
   MILESTONES,
   nextMilestone,
-  openRound,
+  openRounds,
   SANDBOX_END_YEAR,
   stakeValue,
   valuation,
@@ -62,7 +62,7 @@ export function GoalsPanel({ frame, send }: { frame: Frame; send: Send }) {
   const year = frame.date.year;
   const month = frame.date.month - 1;
   const worth = useMemo(() => valuation(content, lab, year, month), [lab, year, month]);
-  const offer = openRound(lab);
+  const offers = openRounds(lab);
   const next = nextMilestone(lab);
   const late = next !== undefined && nowMonth(frame) >= next.fullBefore;
   const note = next ? progress(frame, next.id) : null;
@@ -72,18 +72,18 @@ export function GoalsPanel({ frame, send }: { frame: Frame; send: Send }) {
       title="Goals"
       hint="Investors fund the lab when it reaches a milestone. Reach it by the target date for the full round. Each round sells a share of the lab."
     >
-      {offer && (
-        <div className="offer" role="group" aria-label={`${roundName(offer.id)} offer`}>
+      {offers.map((offer) => (
+        <div key={offer.id} className="offer" role="group" aria-label={`${roundName(offer.id)} offer`}>
           <p>
             <strong>{roundName(offer.id)} offer:</strong> {money(offer.cents)} for {percent(offer.equity)} of the lab.
             {offer.late && <span className="muted small"> A smaller round: you reached it after the target date.</span>}
           </p>
-          <button className="primary" onClick={() => send({ type: "raiseFunding" })}>
+          <button className="primary" onClick={() => send({ type: "raiseFunding", round: offer.id })}>
             Take {money(offer.cents)}
           </button>
           <p className="muted small">The offer stays open. Taking it costs part of your stake.</p>
         </div>
-      )}
+      ))}
       {next ? (
         <>
           <h3>Next: {next.name}</h3>

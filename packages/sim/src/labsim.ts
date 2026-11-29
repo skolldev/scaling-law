@@ -211,7 +211,7 @@ export function applyLabCommand(ctx: LabContext, command: LabCommand): string | 
       lab.api.priceCentsPerBillion = command.priceCentsPerBillion;
       return null;
     case "raiseFunding":
-      return raiseFunding(s, ctx.emit);
+      return raiseFunding(s, ctx.emit, command.round);
     case "keepPlaying":
       return keepPlaying(s);
   }

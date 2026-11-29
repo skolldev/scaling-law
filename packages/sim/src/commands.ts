@@ -32,8 +32,9 @@ export type Command =
   | { type: "extendRun"; tokens: number; slot?: RunSlot }
   | { type: "deployModel"; modelId: number | null }
   | { type: "setApiPrice"; priceCentsPerBillion: number }
-  // Takes the oldest round investors have offered.
-  | { type: "raiseFunding" }
+  // Takes an open round investors have offered: `round` names it ("series_b"),
+  // without it the oldest open one.
+  | { type: "raiseFunding"; round?: string }
   // After the game ends: continue as a sandbox to December 2027, once.
   | { type: "keepPlaying" };
 
@@ -82,6 +83,7 @@ export function validateCommand(value: unknown): string | null {
     case "rollbackRun":
       return validateSlot(c.slot);
     case "raiseFunding":
+      return c.round === undefined || typeof c.round === "string" ? null : "round must be a round id";
     case "keepPlaying":
       return null;
     case "extendRun":

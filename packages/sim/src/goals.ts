@@ -60,6 +60,11 @@ export function openRound(lab: LabState): FundingRound | undefined {
   return lab.finance.rounds.find((r) => !r.raised);
 }
 
+/** Every round investors offered that the player has not taken, oldest first. */
+export function openRounds(lab: LabState): FundingRound[] {
+  return lab.finance.rounds.filter((r) => !r.raised);
+}
+
 /** Whether the lab meets a milestone's condition right now. */
 export function milestoneMet(content: Content, s: SimState, id: string): boolean {
   const lab = s.lab;
@@ -93,9 +98,18 @@ export function stakeValue(content: Content, lab: LabState, year: number, month:
   return mulCents(valuation(content, lab, year, month), 1 - lab.finance.equitySold);
 }
 
-/** Takes the oldest open offer. Returns a rejection reason, or null. */
-export function raiseFunding(s: SimState, emit: (e: SimEvent) => void): string | null {
-  const round = openRound(s.lab);
+/**
+ * Takes an open offer: the round named by `id`, or the oldest open one.
+ * Offers are independent, so leaving one open never blocks a later one.
+ * Returns a rejection reason, or null.
+ */
+export function raiseFunding(s: SimState, emit: (e: SimEvent) => void, id?: string): string | null {
+  if (id !== undefined) {
+    const named = s.lab.finance.rounds.find((r) => r.id === id);
+    if (!named) return "investors have not offered that round";
+    if (named.raised) return "that round is already raised";
+  }
+  const round = id === undefined ? openRound(s.lab) : s.lab.finance.rounds.find((r) => r.id === id);
   if (!round) return "investors have no offer open. Reach the next milestone first";
   const f = s.lab.finance;
   s.cash = addCents(s.cash, round.cents);

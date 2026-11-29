@@ -85,6 +85,31 @@ describe("investor milestones", () => {
     expect(send(sim, { type: "raiseFunding" }).some((e) => e.type === "commandRejected")).toBe(true);
   });
 
+  it("lets the player take a later offer while an earlier one stays open", () => {
+    const sim = fluentLab(2018);
+    runUntil(sim, 2018, 6);
+    expect(nextMilestone(sim.state.lab)?.id).toBe("series_b");
+    // Series A is left open; Series B is reached anyway.
+    sim.state.lab.finance.lastMonth.revenue = dollars(1_000_000);
+    sim.run(1);
+    const [seriesA, seriesB] = [sim.state.lab.finance.rounds[1]!, sim.state.lab.finance.rounds[2]!];
+    expect([seriesA.id, seriesB.id]).toEqual(["series_a", "series_b"]);
+
+    const cash = sim.state.cash;
+    const events = send(sim, { type: "raiseFunding", round: "series_b" });
+    expect(events).toContainEqual({ type: "fundingRaised", round: "series_b", cents: seriesB.cents, valuation: seriesB.valuation });
+    expect(sim.state.cash).toBeGreaterThanOrEqual(cash + seriesB.cents - dollars(1_000_000));
+    expect(sim.state.lab.finance.rounds[1]!.raised).toBe(false);
+    expect(sim.state.lab.finance.rounds[2]!.raised).toBe(true);
+
+    const rejected = (round: string) =>
+      send(sim, { type: "raiseFunding", round }).some((e) => e.type === "commandRejected");
+    expect(rejected("series_b")).toBe(true); // already raised
+    expect(rejected("series_c")).toBe(true); // never offered
+    expect(rejected("series_a")).toBe(false); // still open
+    expect(sim.state.lab.finance.rounds[1]!.raised).toBe(true);
+  });
+
   it("offers a smaller round after the target date", () => {
     const sim = fluentLab(2020);
     const offers = reached(runUntil(sim, 2020, 6));
