@@ -326,6 +326,18 @@ td.actions {
   white-space: nowrap;
 }
 
+/* Post-train button with what it adds, or why it cannot yet, underneath. */
+.post-train {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 4px 0 0 auto;
+  max-width: 220px;
+  white-space: normal;
+  text-align: right;
+}
+
 td.actions button + button {
   margin-left: 4px;
 }

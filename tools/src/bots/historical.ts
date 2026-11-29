@@ -1,11 +1,10 @@
 import {
   API_REQUIRED_CAPABILITY,
-  capabilitiesFor,
   clusterPeakFlops,
   computeOptimal,
   frontierFlops,
   labKnows,
-  postTrainingRecipe,
+  postTrainingOffer,
   SECONDS_PER_MONTH,
   Sim,
   TRAINING_UTILIZATION,
@@ -13,7 +12,6 @@ import {
   type Chip,
   type Content,
   type Model,
-  type RunSpec,
 } from "@scaling-law/sim";
 
 /**
@@ -61,8 +59,6 @@ export interface BotReport {
 }
 
 const PRETRAIN_DATA = ["web_crawl", "code", "books_papers"];
-const POST_TRAIN_DATA = ["human_labeled", "preference"];
-const POST_TRAIN_TOKENS = 1e9;
 const CHECKPOINT_EVERY = 0.1;
 
 function newestChip(content: Content, year: number): Chip {
@@ -113,37 +109,23 @@ export function runHistoricalBot(content: Content, opts: BotOptions = {}): BotRe
   };
 
   const decide = () => {
-    if (s.lab.run) return;
     const year = s.clock.year;
     const monthIdx = year * 12 + s.clock.month;
-    const known = labKnows(s.field, s.lab);
 
-    // 1. Post-train the best base model if today's techniques add capabilities.
+    // 1. Post-train the best base model when that adds capabilities its tuned models lack.
     const base = bestBase();
-    if (base) {
-      const data = usableData(POST_TRAIN_DATA);
-      const recipe = postTrainingRecipe(content, base, known, data);
-      const tuned = capabilitiesFor(content, { quality: base.quality, techniques: recipe.techniques, data: recipe.data });
-      const best = s.lab.models.filter((m) => m.baseModelId === base.id || m.id === base.id);
-      const has = new Set(best.flatMap((m) => m.capabilities));
-      if (data.length > 0 && tuned.some((c) => !has.has(c))) {
-        const spec: RunSpec = {
-          name: `${base.name} chat`,
-          params: base.params,
-          tokens: POST_TRAIN_TOKENS,
-          data,
-          checkpointEvery: CHECKPOINT_EVERY,
-          baseModelId: base.id,
-        };
-        ensureCash(5_000_000_00);
+    if (base && !s.lab.postRun) {
+      const offer = postTrainingOffer(s, content, base.id);
+      const has = new Set(s.lab.models.filter((m) => m.baseModelId === base.id).flatMap((m) => m.capabilities));
+      if (offer.adds.some((c) => !has.has(c))) {
+        ensureCash(offer.dataCost + 1_000_000_00);
         now({ type: "setTrainShare", share: 1 });
-        now({ type: "startRun", spec });
-        return;
+        now({ type: "startRun", spec: offer.spec });
       }
     }
 
     // 2. A frontier-sized base model once a year.
-    if (monthIdx - lastPretrainMonth < cadence) return;
+    if (s.lab.run || monthIdx - lastPretrainMonth < cadence) return;
     const finish = monthIdx + runMonths;
     const flops = frontierFlops(content, Math.floor(finish / 12), finish % 12) * computeScale;
     const { params, tokens } = computeOptimal(flops);
@@ -186,7 +168,7 @@ export function runHistoricalBot(content: Content, opts: BotOptions = {}): BotRe
     const deployable = s.lab.models.filter((m) => m.capabilities.includes(API_REQUIRED_CAPABILITY));
     const best = deployable.sort((a, b) => b.quality - a.quality || b.capabilities.length - a.capabilities.length)[0];
     if (best) now({ type: "deployModel", modelId: best.id });
-    now({ type: "setTrainShare", share: 0.3 });
+    if (!s.lab.run && !s.lab.postRun) now({ type: "setTrainShare", share: 0.3 });
   };
 
   sim.events.on("runFinished", (e) => afterRun(e.modelId));

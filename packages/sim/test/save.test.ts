@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { loadGame, readSaveVersion, SAVE_VERSION, saveGame, SaveError, Sim } from "../src/index.js";
+import { loadGame, migrations, readSaveVersion, SAVE_VERSION, saveGame, SaveError, Sim } from "../src/index.js";
 import { baseContent } from "./helpers.js";
 
 const content = baseContent();
@@ -60,6 +60,14 @@ describe("save library", () => {
     expect(state.lab.api.priceCentsPerBillion).toBe(2_000_000);
     expect(state.lab.api).not.toHaveProperty("priceCents");
     expect(state.rival).not.toHaveProperty("priceCents");
+  });
+
+  it("v3 saves move a post-training run into its own slot", () => {
+    const run = { spec: { baseModelId: 4 } };
+    const migrated = migrations[3]!({ lab: { run, models: [] } });
+    expect(migrated.lab).toEqual({ run: null, postRun: run, models: [] });
+    const pretrain = { spec: { baseModelId: null } };
+    expect(migrations[3]!({ lab: { run: pretrain } }).lab).toEqual({ run: pretrain, postRun: null });
   });
 
   it.each(files)("%s loads and keeps running", (file) => {

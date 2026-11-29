@@ -1,5 +1,6 @@
-import type { Content, RunIncident, SimEvent } from "@scaling-law/sim";
-import { ROLE_INFO } from "@scaling-law/sim";
+import type { Content, Model, RunIncident, SimEvent } from "@scaling-law/sim";
+import { postTrainingOffer, ROLE_INFO } from "@scaling-law/sim";
+import type { Frame } from "../sim/protocol.js";
 import { money, quality } from "./format.js";
 
 /** Plain-English lines for the event log. */
@@ -58,4 +59,21 @@ export function describeEvent(e: SimEvent, content: Content): { text: string; to
     default:
       return null;
   }
+}
+
+/**
+ * After a post-training technique arrives: which base model it could
+ * improve, if any. Looks at the best base model only, to keep the log short.
+ */
+export function postTrainingNote(frame: Frame, content: Content): string | null {
+  const lab = frame.lab;
+  let base: Model | undefined;
+  for (const m of lab.models) if (m.baseModelId === null && (!base || m.quality > base.quality)) base = m;
+  if (!base || lab.postRun?.spec.baseModelId === base.id) return null;
+  const offer = postTrainingOffer({ field: frame.field, lab, cash: frame.cash }, content, base.id);
+  const tuned = new Set(lab.models.filter((m) => m.baseModelId === base.id).flatMap((m) => m.capabilities));
+  const fresh = offer.adds.filter((c) => !tuned.has(c));
+  if (fresh.length === 0) return null;
+  const names = fresh.map((id) => content.capabilities.find((c) => c.id === id)?.name ?? id).join(", ");
+  return `${base.name} could gain ${names} with post-training. Use Post-train in the Models list.`;
 }

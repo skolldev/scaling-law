@@ -1,5 +1,6 @@
 # Data sources (GDD section 10). Token counts, quality, prices and risk are
-# placeholders for balancing.
+# placeholders for balancing. `stage` says which runs may use a source:
+# pretraining builds a base model, post-training turns it into a chat model.
 
 [[data_source]]
 id = "web_crawl"
@@ -8,6 +9,7 @@ tokens = 1.0e13
 quality = 0.35
 cost_per_million_tokens = 0.01
 legal_risk = 0.4
+stage = "pretraining"
 
 [[data_source]]
 id = "code"
@@ -16,6 +18,7 @@ tokens = 1.0e12
 quality = 0.8
 cost_per_million_tokens = 0.02
 legal_risk = 0.3
+stage = "pretraining"
 
 [[data_source]]
 id = "books_papers"
@@ -24,6 +27,7 @@ tokens = 5.0e11
 quality = 0.9
 cost_per_million_tokens = 2.0
 legal_risk = 0.6
+stage = "pretraining"
 
 [[data_source]]
 id = "licensed_media"
@@ -32,6 +36,7 @@ tokens = 8.0e11
 quality = 0.7
 cost_per_million_tokens = 5.0
 legal_risk = 0.1
+stage = "pretraining"
 
 [[data_source]]
 id = "human_labeled"
@@ -40,6 +45,7 @@ tokens = 1.0e9
 quality = 0.98
 cost_per_million_tokens = 2000.0
 legal_risk = 0.1
+stage = "post_training"
 
 [[data_source]]
 id = "preference"
@@ -48,6 +54,7 @@ tokens = 5.0e8
 quality = 0.95
 cost_per_million_tokens = 4000.0
 legal_risk = 0.1
+stage = "post_training"
 unlock_technique = "human_preferences"
 
 [[data_source]]
@@ -57,6 +64,7 @@ tokens = 1.0e15
 quality = 0.5
 cost_per_million_tokens = 0.0
 legal_risk = 0.0
+stage = "post_training"
 unlock_technique = "instruction_tuning_rlhf"
 
 [[data_source]]
@@ -66,4 +74,5 @@ tokens = 1.0e10
 quality = 0.6
 cost_per_million_tokens = 0.0
 legal_risk = 0.5
+stage = "post_training"
 unlock_technique = "chat_assistant"

@@ -76,6 +76,11 @@ Matches GDD section 09: a chat model is a base model plus instruction tuning and
 
 The intended rhythm: one big, risky base run a year and cheap post-training runs between them.
 
+*Done in step 2: see [ADR 0012](adr/0012-post-training-step.md). Changes from this plan:*
+- *Synthetic and user data are post-training sources too.*
+- *A post-training run needs at least 5% of its base model's pretraining compute, so it is never instant. Alone it takes about a twentieth of the base run's time; beside a pretraining run, about half.*
+- *The planner now plans base models only. Post-training starts from the Models list.*
+
 ### 3.3 The planner starts from outcomes
 
 - The player first chooses a **budget**: how many months of the cluster's training share to use (1 to 12). This sets the FLOPs. The planner then offers three **recipes**:

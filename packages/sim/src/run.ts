@@ -1,7 +1,19 @@
 import { chipCount } from "./cluster.js";
 import type { Content } from "./content/schema.js";
 import type { SimEvent } from "./events.js";
-import { labKnows, RUN_INCIDENTS, type LabState, type Model, type Run, type RunIncident, type RunSpec } from "./lab.js";
+import {
+  labKnows,
+  RUN_INCIDENTS,
+  runIn,
+  setRunIn,
+  slotFor,
+  type LabState,
+  type Model,
+  type Run,
+  type RunIncident,
+  type RunSlot,
+  type RunSpec,
+} from "./lab.js";
 import { mulCents, dollars, type Cents } from "./money.js";
 import type { Prng } from "./prng.js";
 import { capabilitiesFor, dataMix, recipeQuality, type Recipe } from "./scaling.js";
@@ -9,9 +21,12 @@ import { log10 } from "./dmath.js";
 import type { SimState } from "./sim.js";
 
 /**
- * Training runs (GDD section 9): one run at a time on the prototype's one
- * cluster. Progress is compute done over 6ND. Run incidents are rolled each
- * tick from monthly rates; all rates are placeholders for balancing.
+ * Training runs (GDD section 9) on the prototype's one cluster. A lab has two
+ * run slots: pretraining builds a base model from pretraining data and
+ * techniques; post-training turns a base model into a tuned one with the
+ * post-training techniques and data. The two can train at once, sharing the
+ * training compute. Progress is compute done over 6ND. Run incidents are
+ * rolled each tick from monthly rates; all rates are placeholders.
  */
 
 /** Calendar seconds in a month (365.25 / 12 days). */
@@ -42,6 +57,15 @@ export const NODE_REPAIR_MONTHS = 0.15;
 export const DATA_BUG_PENALTY = 0.95;
 export const OVERHEAT = { throttle: 0.6, months: 0.2 };
 export const POWER_CAP = { throttle: 0.75, months: 0.4 };
+/**
+ * A post-training run costs at least this share of its base model's
+ * pretraining compute: most of it is the model generating and scoring its
+ * own answers, which scales with the model, not with the labeled data.
+ * Placeholder.
+ */
+export const POST_TRAINING_COMPUTE_SHARE = 0.05;
+/** Share of training compute a post-training run gets while a pretraining run also trains. Placeholder. */
+export const POST_TRAINING_SHARE = 0.1;
 /** Quality points an eval surprise moves the capability check, up or down. */
 export const EVAL_SURPRISE_POINTS = 10;
 /** Node failures are this much more likely while the racks overheat. */
@@ -70,6 +94,32 @@ function findModel(lab: LabState, id: number | null): Model | undefined {
   return id === null ? undefined : lab.models.find((m) => m.id === id);
 }
 
+function isPostTrainingTechnique(content: Content, id: string): boolean {
+  return content.techniques.find((t) => t.id === id)?.field === "post_training";
+}
+
+/** The known techniques a pretraining run uses: everything except post-training. */
+export function pretrainingTechniques(content: Content, known: readonly string[]): string[] {
+  return known.filter((id) => !isPostTrainingTechnique(content, id));
+}
+
+/** Share of training compute a new run in `slot` would get, given what already trains. */
+export function startingShare(lab: LabState, slot: RunSlot): number {
+  const other = slot === "pretrain" ? lab.postRun : lab.run;
+  if (!other) return 1;
+  return slot === "post" ? POST_TRAINING_SHARE : 1 - POST_TRAINING_SHARE;
+}
+
+/**
+ * Training compute each slot gets this tick: all of it for a run training
+ * alone, split by POST_TRAINING_SHARE when both slots train.
+ */
+export function slotFlops(lab: LabState, trainFlops: number, slot: RunSlot): number {
+  const both = lab.run !== null && lab.postRun !== null;
+  if (!both) return trainFlops;
+  return trainFlops * (slot === "post" ? POST_TRAINING_SHARE : 1 - POST_TRAINING_SHARE);
+}
+
 /**
  * What a post-training run makes of a base model: the base's own recipe plus
  * the post-training techniques known now and the new data. Pretraining
@@ -82,7 +132,7 @@ export function postTrainingRecipe(
   known: readonly string[],
   data: readonly string[],
 ): Recipe {
-  const postTraining = known.filter((id) => content.techniques.find((t) => t.id === id)?.field === "post_training");
+  const postTraining = known.filter((id) => isPostTrainingTechnique(content, id));
   return {
     params: base.params,
     tokens: base.tokens,
@@ -121,7 +171,8 @@ export type RunView = Pick<SimState, "field" | "lab" | "cash">;
 
 export function validateRunSpec(s: RunView, content: Content, spec: RunSpec): string | null {
   const lab = s.lab;
-  if (lab.run) return "a run is already training";
+  const post = slotFor(spec) === "post";
+  if (runIn(lab, slotFor(spec))) return post ? "a post-training run is already training" : "a pretraining run is already training";
   if (typeof spec.name !== "string" || spec.name.length > 40) return "name must be a string of up to 40 characters";
   if (!(spec.tokens >= MIN_TOKENS && spec.tokens <= MAX_TOKENS)) return "the token budget must be between a million and 10 quadrillion";
   if (spec.baseModelId !== null && !findModel(lab, spec.baseModelId)) return "that base model does not exist";
@@ -136,6 +187,8 @@ export function validateRunSpec(s: RunView, content: Content, spec: RunSpec): st
   for (const id of spec.data) {
     const source = content.dataSources.find((d) => d.id === id);
     if (!source) return `there is no data source called "${id}"`;
+    if (!post && source.stage === "post_training") return `${source.name} is for post-training, not pretraining`;
+    if (post && source.stage === "pretraining") return `${source.name} is for pretraining, not post-training`;
     if (source.unlock_technique && !known.includes(source.unlock_technique)) {
       return `${source.name} needs a technique the lab does not know`;
     }
@@ -145,15 +198,18 @@ export function validateRunSpec(s: RunView, content: Content, spec: RunSpec): st
   return null;
 }
 
+/** Compute a run needs: 6ND, and for post-training at least POST_TRAINING_COMPUTE_SHARE of the base's. */
 export function runFlops(lab: LabState, spec: RunSpec): number {
   const base = findModel(lab, spec.baseModelId);
-  return 6 * (base ? base.params : spec.params) * spec.tokens;
+  if (!base) return 6 * spec.params * spec.tokens;
+  return Math.max(6 * base.params * spec.tokens, POST_TRAINING_COMPUTE_SHARE * 6 * base.params * base.tokens);
 }
 
-export function createRun(s: SimState, spec: RunSpec, month: number): Run {
+export function createRun(content: Content, s: SimState, spec: RunSpec, month: number): Run {
+  const known = labKnows(s.field, s.lab);
   return {
     spec: { ...spec, data: [...spec.data] },
-    techniques: labKnows(s.field, s.lab),
+    techniques: slotFor(spec) === "pretrain" ? pretrainingTechniques(content, known) : known,
     startedMonth: month,
     flopsNeeded: runFlops(s.lab, spec),
     flopsDone: 0,
@@ -173,6 +229,7 @@ export interface RunTickInput {
   state: SimState;
   rng: Prng;
   emit: (e: SimEvent) => void;
+  slot: RunSlot;
   /** Training FLOP/s available to the run this tick. */
   trainFlops: number;
   secondsPerTick: number;
@@ -218,23 +275,22 @@ function incident(input: RunTickInput, run: Run, kind: RunIncident): void {
   input.emit({ type: "runIncident", kind });
 }
 
-function incidentRate(input: RunTickInput, kind: RunIncident): number {
+function incidentRate(input: RunTickInput, run: Run, kind: RunIncident): number {
   const s = input.state;
   let rate = INCIDENT_RATES[kind] * s.settings.incidentRate;
   if (kind === "node_failure") {
     // Bigger clusters fail more often: 1x at 1,000 chips. Hot racks fail more.
     rate *= Math.min(2, Math.max(0.2, log10(chipCount(s.lab.cluster) + 1) / 3));
-    const run = s.lab.run;
-    if (run && run.throttleTicks > 0 && run.throttle === OVERHEAT.throttle) rate *= OVERHEAT_FAILURE_FACTOR;
+    if (run.throttleTicks > 0 && run.throttle === OVERHEAT.throttle) rate *= OVERHEAT_FAILURE_FACTOR;
   } else if (kind === "data_bug") {
     rate /= 1 + s.staff.filter((p) => p.role === "data_specialist").length;
   }
   return rate;
 }
 
-/** Advances the active run by one tick. */
+/** Advances the run in `input.slot` by one tick. */
 export function runTick(input: RunTickInput): void {
-  const run = input.state.lab.run;
+  const run = runIn(input.state.lab, input.slot);
   if (!run) return;
   if (run.pausedTicks > 0) {
     run.pausedTicks--;
@@ -242,7 +298,7 @@ export function runTick(input: RunTickInput): void {
   }
   if (input.state.settings.incidentRate > 0) {
     for (const kind of RUN_INCIDENTS) {
-      if (input.rng.chance(incidentRate(input, kind) / input.ticksPerMonth)) incident(input, run, kind);
+      if (input.rng.chance(incidentRate(input, run, kind) / input.ticksPerMonth)) incident(input, run, kind);
     }
     if (run.pausedTicks > 0) return;
   }
@@ -259,13 +315,19 @@ export function runTick(input: RunTickInput): void {
   if (run.samples.length === 0 || Math.floor(progress / SAMPLE_STEP) > Math.floor(before / SAMPLE_STEP)) {
     sample(input, run);
   }
-  if (run.flopsDone >= run.flopsNeeded) finishRun(input.content, input.state, input.emit, Math.floor(input.month));
+  if (run.flopsDone >= run.flopsNeeded) finishRun(input.content, input.state, input.emit, Math.floor(input.month), input.slot);
 }
 
-/** Ends the active run and adds its model. Stopping early trains on fewer tokens. */
-export function finishRun(content: Content, s: SimState, emit: (e: SimEvent) => void, month: number): Model | null {
+/** Ends the run in a slot and adds its model. Stopping early trains on fewer tokens. */
+export function finishRun(
+  content: Content,
+  s: SimState,
+  emit: (e: SimEvent) => void,
+  month: number,
+  slot: RunSlot,
+): Model | null {
   const lab = s.lab;
-  const run = lab.run;
+  const run = runIn(lab, slot);
   if (!run) return null;
   const progress = runProgress(run);
   const recipe = runRecipe(content, lab, run);
@@ -288,7 +350,7 @@ export function finishRun(content: Content, s: SimState, emit: (e: SimEvent) => 
     baseModelId: run.spec.baseModelId,
   };
   lab.models.push(model);
-  lab.run = null;
+  setRunIn(lab, slot, null);
   emit({ type: "runFinished", modelId: model.id, name: model.name, quality, capabilities: model.capabilities });
   return model;
 }

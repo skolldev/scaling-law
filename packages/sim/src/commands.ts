@@ -1,5 +1,9 @@
-import type { RunSpec } from "./lab.js";
+import { RUN_SLOTS, type RunSlot, type RunSpec } from "./lab.js";
 import { isRole, type Role } from "./roles.js";
+
+function validateSlot(slot: unknown): string | null {
+  return slot === undefined || RUN_SLOTS.includes(slot as RunSlot) ? null : `slot must be one of ${RUN_SLOTS.join(", ")}`;
+}
 
 /** Highest API price a command may set: $10,000 per million tokens. */
 export const MAX_API_PRICE_CENTS_PER_BILLION = 1e12;
@@ -21,10 +25,11 @@ export type Command =
   | { type: "sellChips"; chip: string; count: number }
   | { type: "setTrainShare"; share: number }
   | { type: "startRun"; spec: RunSpec }
-  | { type: "stopRun" }
-  | { type: "cancelRun" }
-  | { type: "rollbackRun" }
-  | { type: "extendRun"; tokens: number }
+  // Run controls act on one slot; without `slot` they act on the pretraining run.
+  | { type: "stopRun"; slot?: RunSlot }
+  | { type: "cancelRun"; slot?: RunSlot }
+  | { type: "rollbackRun"; slot?: RunSlot }
+  | { type: "extendRun"; tokens: number; slot?: RunSlot }
   | { type: "deployModel"; modelId: number | null }
   | { type: "setApiPrice"; priceCentsPerBillion: number }
   | { type: "raiseFunding" };
@@ -72,10 +77,12 @@ export function validateCommand(value: unknown): string | null {
     case "stopRun":
     case "cancelRun":
     case "rollbackRun":
+      return validateSlot(c.slot);
     case "raiseFunding":
       return null;
     case "extendRun":
-      return typeof c.tokens === "number" && c.tokens > 0 && Number.isFinite(c.tokens) ? null : "tokens must be positive";
+      if (!(typeof c.tokens === "number" && c.tokens > 0 && Number.isFinite(c.tokens))) return "tokens must be positive";
+      return validateSlot(c.slot);
     case "deployModel":
       return c.modelId === null || Number.isSafeInteger(c.modelId) ? null : "modelId must be an integer or null";
     case "setApiPrice":

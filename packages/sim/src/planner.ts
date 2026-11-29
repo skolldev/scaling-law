@@ -2,15 +2,17 @@ import { clusterPeakFlops, TRAINING_UTILIZATION } from "./cluster.js";
 import type { Content } from "./content/schema.js";
 import { bestQuality } from "./finance.js";
 import { computeOptimal } from "./formulas.js";
-import { labKnows, type RunSpec } from "./lab.js";
+import { labKnows, slotFor, type RunSpec } from "./lab.js";
 import type { Cents } from "./money.js";
 import {
   checkpointOverhead,
   dataCost,
   MIN_CHECKPOINT_EVERY,
   postTrainingRecipe,
+  pretrainingTechniques,
   runFlops,
   SECONDS_PER_MONTH,
+  startingShare,
   validateRunSpec,
   type RunView,
 } from "./run.js";
@@ -53,10 +55,24 @@ export interface RunPreview {
 }
 
 function plannedRecipe(view: RunView, content: Content, spec: RunSpec): { recipe: Recipe; baseQuality: number | null } {
-  const techniques = labKnows(view.field, view.lab);
+  const known = labKnows(view.field, view.lab);
   const base = spec.baseModelId === null ? undefined : view.lab.models.find((m) => m.id === spec.baseModelId);
-  if (!base) return { recipe: { params: spec.params, tokens: spec.tokens, techniques, data: spec.data }, baseQuality: null };
-  return { recipe: postTrainingRecipe(content, base, techniques, spec.data), baseQuality: base.quality };
+  if (!base) {
+    const techniques = pretrainingTechniques(content, known);
+    return { recipe: { params: spec.params, tokens: spec.tokens, techniques, data: spec.data }, baseQuality: null };
+  }
+  return { recipe: postTrainingRecipe(content, base, known, spec.data), baseQuality: base.quality };
+}
+
+/** Training FLOP/s a run would get if it started now, after checkpoint overhead. */
+function plannedTrainFlops(view: RunView, content: Content, spec: RunSpec): number {
+  return (
+    clusterPeakFlops(content, view.lab.cluster) *
+    view.lab.cluster.trainShare *
+    TRAINING_UTILIZATION *
+    startingShare(view.lab, slotFor(spec)) *
+    (1 - checkpointOverhead(Math.max(spec.checkpointEvery, MIN_CHECKPOINT_EVERY)))
+  );
 }
 
 export function previewRun(view: RunView, content: Content, spec: RunSpec): RunPreview {
@@ -68,11 +84,7 @@ export function previewRun(view: RunView, content: Content, spec: RunSpec): RunP
       : "vague";
 
   const flops = runFlops(view.lab, spec);
-  const trainFlops =
-    clusterPeakFlops(content, view.lab.cluster) *
-    view.lab.cluster.trainShare *
-    TRAINING_UTILIZATION *
-    (1 - checkpointOverhead(Math.max(spec.checkpointEvery, MIN_CHECKPOINT_EVERY)));
+  const trainFlops = plannedTrainFlops(view, content, spec);
   const { recipe, baseQuality } = plannedRecipe(view, content, spec);
   const quality = baseQuality ?? (spec.data.length > 0 ? recipeQuality(content, recipe) : 0);
   const scale = effectiveScale(content, { ...recipe, tokens: spec.tokens });
@@ -111,5 +123,87 @@ export function previewRun(view: RunView, content: Content, spec: RunSpec): RunP
     suggestion: knowledge === "optimal" && spec.baseModelId === null ? computeOptimal(flops) : null,
     problem: validateRunSpec(view, content, spec),
     warnings,
+  };
+}
+
+/** Tokens in the default post-training run: a small, expensive mix. Placeholder. */
+export const POST_TRAINING_TOKENS = 2e8;
+export const POST_TRAINING_CHECKPOINT_EVERY = 0.25;
+
+export interface PostTrainingOffer {
+  /** A ready-to-start post-training run on the base model. */
+  spec: RunSpec;
+  /** Capabilities the tuned model would have that the base does not. */
+  adds: string[];
+  /** When post-training can add nothing yet: the next capability within reach and the technique it waits for. */
+  next: { capability: string; technique: string } | null;
+  /** Calendar months at the compute the run would get, or null with no training compute. */
+  months: number | null;
+  dataCost: Cents;
+  /** Why the run cannot start, if it cannot. */
+  problem: string | null;
+}
+
+/**
+ * What post-training a base model can do now. The run uses the post-training
+ * data sources the new capabilities need (every usable one if none is
+ * needed). The interface shows this on the model and starts `spec` as is.
+ */
+export function postTrainingOffer(view: RunView, content: Content, baseModelId: number): PostTrainingOffer {
+  const base = view.lab.models.find((m) => m.id === baseModelId);
+  const known = labKnows(view.field, view.lab);
+  const usable = content.dataSources
+    .filter((d) => d.stage === "post_training" && (!d.unlock_technique || known.includes(d.unlock_technique)))
+    .map((d) => d.id);
+  const empty: PostTrainingOffer = {
+    spec: { name: "", params: 0, tokens: POST_TRAINING_TOKENS, data: usable, checkpointEvery: POST_TRAINING_CHECKPOINT_EVERY, baseModelId },
+    adds: [],
+    next: null,
+    months: null,
+    dataCost: 0,
+    problem: "that model does not exist",
+  };
+  if (!base) return empty;
+  if (base.baseModelId !== null) return { ...empty, problem: "only base models can be post-trained" };
+
+  const recipe = postTrainingRecipe(content, base, known, usable);
+  const capabilities = capabilitiesFor(content, { quality: base.quality, techniques: recipe.techniques, data: recipe.data });
+  const adds = capabilities.filter((c) => !base.capabilities.includes(c));
+  const needed = usable.filter((id) => adds.some((c) => content.capabilities.find((x) => x.id === c)?.required_data.includes(id)));
+  const data = needed.length > 0 ? needed : usable;
+  const name = `${base.name} ${adds.includes("chat") ? "Chat" : "Tuned"}`.slice(0, 40);
+  const spec: RunSpec = { ...empty.spec, name, params: base.params, data };
+
+  let next: PostTrainingOffer["next"] = null;
+  if (adds.length === 0) {
+    for (const c of content.capabilities) {
+      if (c.speculative || capabilities.includes(c.id) || (c.min_quality ?? 0) > base.quality) continue;
+      const missing = c.required_techniques.find(
+        (t) => !known.includes(t) && content.techniques.find((x) => x.id === t)?.field === "post_training",
+      );
+      if (missing) {
+        next = { capability: c.id, technique: missing };
+        break;
+      }
+    }
+  }
+
+  const trainFlops = plannedTrainFlops(view, content, spec);
+  let problem: string | null = null;
+  if (adds.length === 0) {
+    const technique = next && content.techniques.find((t) => t.id === next.technique);
+    problem = technique
+      ? `post-training needs ${technique.name} first`
+      : "post-training cannot add anything to this model; train a better base model";
+  } else {
+    problem = validateRunSpec(view, content, spec);
+  }
+  return {
+    spec,
+    adds,
+    next,
+    months: trainFlops > 0 ? runFlops(view.lab, spec) / trainFlops / SECONDS_PER_MONTH : null,
+    dataCost: dataCost(content, data, spec.tokens),
+    problem,
   };
 }

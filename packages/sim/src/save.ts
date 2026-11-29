@@ -17,7 +17,7 @@ import type { SimState } from "./sim.js";
  * When the state shape changes: bump SAVE_VERSION and add a migration from the
  * previous version. Every save in packages/sim/test/saves must still load.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const MAGIC = [0x53, 0x4c, 0x41, 0x57]; // "SLAW"
 const HEADER_BYTES = 8;
 
@@ -77,6 +77,14 @@ export const migrations: Record<number, (state: RawState) => RawState> = {
       lab: { ...lab, api: { ...api, priceCentsPerBillion: (priceCents as number) * 1000 } },
       rival: newRival,
     };
+  },
+  // v4 (prototype round 2): post-training gets its own run slot. A
+  // post-training run in the old single slot moves there.
+  3: (s) => {
+    const lab = s.lab as RawState;
+    const run = lab.run as { spec: { baseModelId: number | null } } | null;
+    const post = run !== null && run !== undefined && run.spec.baseModelId !== null;
+    return { ...s, lab: { ...lab, run: post ? null : run, postRun: post ? run : null } };
   },
 };
 

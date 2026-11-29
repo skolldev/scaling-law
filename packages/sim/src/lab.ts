@@ -54,6 +54,23 @@ export const RUN_INCIDENTS = [
 ] as const;
 export type RunIncident = (typeof RUN_INCIDENTS)[number];
 
+/** The lab's two run slots: one pretraining run and one post-training run at a time. */
+export const RUN_SLOTS = ["pretrain", "post"] as const;
+export type RunSlot = (typeof RUN_SLOTS)[number];
+
+export function slotFor(spec: Pick<RunSpec, "baseModelId">): RunSlot {
+  return spec.baseModelId === null ? "pretrain" : "post";
+}
+
+export function runIn(lab: LabState, slot: RunSlot): Run | null {
+  return slot === "pretrain" ? lab.run : lab.postRun;
+}
+
+export function setRunIn(lab: LabState, slot: RunSlot, run: Run | null): void {
+  if (slot === "pretrain") lab.run = run;
+  else lab.postRun = run;
+}
+
 export interface RunSample {
   /** Share of planned compute done, 0 to 1. */
   progress: number;
@@ -134,7 +151,10 @@ export interface LabState {
   published: string[];
   reputation: number;
   cluster: ClusterState;
+  /** The pretraining run, if one is training. */
   run: Run | null;
+  /** The post-training run, if one is training. It can run beside a pretraining run. */
+  postRun: Run | null;
   models: Model[];
   nextModelId: number;
   api: ApiState;
@@ -179,6 +199,7 @@ export function createLab(): LabState {
     reputation: 0,
     cluster: { chips: [], trainShare: 1 },
     run: null,
+    postRun: null,
     models: [],
     nextModelId: 1,
     api: { modelId: null, priceCentsPerBillion: 2_000_000, users: 0, demand: 0, capacity: 0, served: 0 },

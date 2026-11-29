@@ -4,7 +4,7 @@ import { readQuickSave, writeQuickSave } from "../saves.js";
 import type { Frame } from "../sim/protocol.js";
 import { SimClient } from "../sim/SimClient.js";
 import { content } from "./content.js";
-import { describeEvent, type Tone } from "./describe.js";
+import { describeEvent, postTrainingNote, type Tone } from "./describe.js";
 import { money, MONTHS } from "./format.js";
 import { PanelGuard } from "./PanelGuard.js";
 import {
@@ -45,6 +45,8 @@ export function Prototype() {
   const [log, setLog] = useState<LogItem[]>([]);
   const latest = useRef<Frame | null>(null);
   const dirty = useRef(false);
+  /** Set when a post-training technique arrives; the next frame says which model it could improve. */
+  const checkPostTraining = useRef(false);
 
   const addLog = useCallback((text: string, tone: Tone) => {
     const f = latest.current;
@@ -62,6 +64,11 @@ export function Prototype() {
     const offFrame = client.onFrame((f) => {
       latest.current = f;
       dirty.current = true;
+      if (checkPostTraining.current) {
+        checkPostTraining.current = false;
+        const note = postTrainingNote(f, content);
+        if (note) addLog(note, "good");
+      }
     });
     const timer = setInterval(() => {
       if (dirty.current) {
@@ -73,6 +80,9 @@ export function Prototype() {
       for (const e of events) {
         const d = describeEvent(e, content);
         if (d) addLog(d.text, d.tone);
+        if (e.type === "techniquePublic" || e.type === "researchCompleted") {
+          if (content.techniques.find((t) => t.id === e.technique)?.field === "post_training") checkPostTraining.current = true;
+        }
       }
     });
     const offError = client.onError((m) => addLog(`Error: ${m}`, "bad"));
@@ -177,11 +187,14 @@ export function Prototype() {
         </div>
         <div className="col wide">
           <PanelGuard name="Training">
-            <RunPanel frame={frame} send={send} />
+            <RunPanel frame={frame} send={send} slot="pretrain" />
+          </PanelGuard>
+          <PanelGuard name="Post-training">
+            <RunPanel frame={frame} send={send} slot="post" />
           </PanelGuard>
           {/* Kept mounted while a run trains so the last plan is still there afterwards. */}
           <div hidden={frame.lab.run !== null}>
-            <PanelGuard name="Plan a training run">
+            <PanelGuard name="Plan a base model">
               <PlannerPanel frame={frame} send={send} />
             </PanelGuard>
           </div>

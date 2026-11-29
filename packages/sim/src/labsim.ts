@@ -13,8 +13,18 @@ import {
   TRAINING_UTILIZATION,
 } from "./cluster.js";
 import { accrueRevenue, closeMonth, FUNDING_EQUITY, spend, valuation } from "./finance.js";
-import { labKnows, monthIndex } from "./lab.js";
-import { createRun, dataCost, finishRun, rollbackRun, runFlops, runTick, SECONDS_PER_MONTH, validateRunSpec } from "./run.js";
+import { labKnows, monthIndex, RUN_SLOTS, runIn, setRunIn, slotFor } from "./lab.js";
+import {
+  createRun,
+  dataCost,
+  finishRun,
+  rollbackRun,
+  runFlops,
+  runTick,
+  SECONDS_PER_MONTH,
+  slotFlops,
+  validateRunSpec,
+} from "./run.js";
 import { addCents, mulCents } from "./money.js";
 import {
   API_REQUIRED_CAPABILITY,
@@ -147,26 +157,34 @@ export function applyLabCommand(ctx: LabContext, command: LabCommand): string | 
       const reason = validateRunSpec(s, content, command.spec);
       if (reason) return reason;
       spend(s, "data", dataCost(content, command.spec.data, command.spec.tokens));
-      lab.run = createRun(s, command.spec, Math.floor(currentMonth(ctx)));
-      ctx.emit({ type: "runStarted", name: command.spec.name, flops: lab.run.flopsNeeded });
+      const run = createRun(content, s, command.spec, Math.floor(currentMonth(ctx)));
+      setRunIn(lab, slotFor(command.spec), run);
+      ctx.emit({ type: "runStarted", name: command.spec.name, flops: run.flopsNeeded });
       return null;
     }
-    case "stopRun":
-      if (!lab.run) return "no run is training";
-      finishRun(content, s, ctx.emit, Math.floor(currentMonth(ctx)));
+    case "stopRun": {
+      const slot = command.slot ?? "pretrain";
+      if (!runIn(lab, slot)) return noRun(slot);
+      finishRun(content, s, ctx.emit, Math.floor(currentMonth(ctx)), slot);
       return null;
-    case "cancelRun":
-      if (!lab.run) return "no run is training";
-      ctx.emit({ type: "runCancelled", name: lab.run.spec.name });
-      lab.run = null;
+    }
+    case "cancelRun": {
+      const slot = command.slot ?? "pretrain";
+      const run = runIn(lab, slot);
+      if (!run) return noRun(slot);
+      ctx.emit({ type: "runCancelled", name: run.spec.name });
+      setRunIn(lab, slot, null);
       return null;
-    case "rollbackRun":
-      if (!lab.run) return "no run is training";
-      rollbackRun(lab.run);
+    }
+    case "rollbackRun": {
+      const run = runIn(lab, command.slot ?? "pretrain");
+      if (!run) return noRun(command.slot ?? "pretrain");
+      rollbackRun(run);
       return null;
+    }
     case "extendRun": {
-      const run = lab.run;
-      if (!run) return "no run is training";
+      const run = runIn(lab, command.slot ?? "pretrain");
+      if (!run) return noRun(command.slot ?? "pretrain");
       const cost = dataCost(content, run.spec.data, command.tokens);
       if (cost > s.cash) return "not enough cash for the data";
       spend(s, "data", cost);
@@ -202,21 +220,32 @@ export function applyLabCommand(ctx: LabContext, command: LabCommand): string | 
   }
 }
 
+function noRun(slot: "pretrain" | "post"): string {
+  return slot === "pretrain" ? "no pretraining run is training" : "no post-training run is training";
+}
+
 /** Runs once per tick, after commands and the clock. */
 export function labTick(ctx: LabContext, newMonth: boolean): void {
   const { state: s, content } = ctx;
   const tpm = ticksPerMonth(content, s.clock.year, s.settings.minGameDaysPerMonth);
   researchTick(content, s.field, s.lab, researchPointsPerMonth(s.staff) / tpm, ctx.emit);
   const peak = clusterPeakFlops(content, s.lab.cluster);
-  runTick({
-    content,
-    state: s,
-    rng: ctx.rng,
-    emit: ctx.emit,
-    trainFlops: peak * s.lab.cluster.trainShare * TRAINING_UTILIZATION,
-    secondsPerTick: SECONDS_PER_MONTH / tpm,
-    ticksPerMonth: tpm,
-    month: currentMonth(ctx),
+  const trainFlops = peak * s.lab.cluster.trainShare * TRAINING_UTILIZATION;
+  // Shares are fixed before either run ticks, so a run finishing this tick
+  // does not hand its compute to the other until the next one.
+  const flops = RUN_SLOTS.map((slot) => slotFlops(s.lab, trainFlops, slot));
+  RUN_SLOTS.forEach((slot, i) => {
+    runTick({
+      content,
+      state: s,
+      rng: ctx.rng,
+      emit: ctx.emit,
+      slot,
+      trainFlops: flops[i] ?? 0,
+      secondsPerTick: SECONDS_PER_MONTH / tpm,
+      ticksPerMonth: tpm,
+      month: currentMonth(ctx),
+    });
   });
   marketTick(ctx, peak, tpm);
   if (newMonth) {

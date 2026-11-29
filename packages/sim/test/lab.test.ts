@@ -6,6 +6,7 @@ import {
   frontierQuality,
   goingPrice,
   marketShares,
+  postTrainingOffer,
   recipeQuality,
   Sim,
   valuation,
@@ -274,6 +275,97 @@ describe("training runs", () => {
     expect(chat.baseModelId).toBe(base.id);
     expect(chat.quality).toBe(base.quality);
     expect(chat.capabilities).toEqual(expect.arrayContaining([...base.capabilities, "instruction_following", "chat"]));
+  });
+});
+
+describe("post-training as its own step", () => {
+  const MIX = ["web_crawl", "code", "books_papers"];
+  const BASE = { name: "Base", params: 5e10, tokens: 1e12, data: MIX, checkpointEvery: 0.25, baseModelId: null };
+
+  /** A 2023 lab with 1,000 Gen 6 chips: 1.6e17 FLOP/s for training. */
+  function lab2023(seed = "post"): Sim {
+    const sim = Sim.create({ seed, content, startYear: 2023, startingCash: 500_000_000 * 100, incidentRate: 0, rival: false });
+    sim.enqueue({ type: "buyChips", chip: "gen6", count: 1000 });
+    return sim;
+  }
+
+  function trainBase(sim: Sim): number {
+    send(sim, { type: "startRun", spec: BASE });
+    while (sim.state.lab.run) sim.step();
+    return sim.state.lab.models[sim.state.lab.models.length - 1]!.id;
+  }
+
+  it("keeps instruction and preference data out of pretraining", () => {
+    const sim = lab2023();
+    const events = send(sim, { type: "startRun", spec: { ...BASE, data: [...MIX, "human_labeled", "preference"] } });
+    const rejected = events.find((e) => e.type === "commandRejected");
+    expect(rejected && rejected.type === "commandRejected" && rejected.reason).toMatch(/post-training/);
+  });
+
+  it("gives a base model only base capabilities, however much the lab knows", () => {
+    const sim = lab2023();
+    const baseId = trainBase(sim);
+    const base = sim.state.lab.models.find((m) => m.id === baseId)!;
+    expect(base.capabilities).toEqual(expect.arrayContaining(["fluent_text", "code", "long_context"]));
+    for (const c of ["instruction_following", "chat", "tool_use"]) expect(base.capabilities).not.toContain(c);
+  });
+
+  it("offers a post-training run that adds the post-training capabilities", () => {
+    const sim = lab2023();
+    const baseId = trainBase(sim);
+    const offer = postTrainingOffer(sim.state, content, baseId);
+    expect(offer.adds).toEqual(expect.arrayContaining(["instruction_following", "chat", "tool_use"]));
+    expect(offer.problem).toBeNull();
+    expect(offer.dataCost).toBeGreaterThan(0);
+    send(sim, { type: "startRun", spec: offer.spec });
+    while (sim.state.lab.postRun) sim.step();
+    const tuned = sim.state.lab.models[sim.state.lab.models.length - 1]!;
+    expect(tuned.baseModelId).toBe(baseId);
+    expect(tuned.capabilities).toEqual(expect.arrayContaining(offer.adds));
+  });
+
+  it("says what a base model is waiting for before post-training can add anything", () => {
+    const sim = Sim.create({ seed: "early-post", content, startYear: 2021, startingCash: 500_000_000 * 100, incidentRate: 0, rival: false });
+    sim.enqueue({ type: "buyChips", chip: "gen5", count: 1000 });
+    const baseId = trainBase(sim);
+    const offer = postTrainingOffer(sim.state, content, baseId);
+    expect(offer.adds).toEqual([]);
+    expect(offer.next).toEqual({ capability: "instruction_following", technique: "instruction_tuning_rlhf" });
+    expect(offer.problem).not.toBeNull();
+  });
+
+  it("post-trains alongside a pretraining run on a tenth of the training compute", () => {
+    const sim = lab2023("side");
+    const baseId = trainBase(sim);
+    send(sim, { type: "startRun", spec: { ...BASE, name: "Next", tokens: 1e13 } });
+    const pretrain = sim.state.lab.run!;
+    const alone = pretrain.flopsDone;
+    sim.step();
+    const perTickAlone = pretrain.flopsDone - alone;
+
+    send(sim, { type: "startRun", spec: postTrainingOffer(sim.state, content, baseId).spec });
+    expect(sim.state.lab.postRun).not.toBeNull();
+    const before = { pre: pretrain.flopsDone, post: sim.state.lab.postRun!.flopsDone };
+    sim.step();
+    expect(pretrain.flopsDone - before.pre).toBeCloseTo(perTickAlone * 0.9, -10);
+    expect(sim.state.lab.postRun!.flopsDone - before.post).toBeCloseTo(perTickAlone * 0.1, -10);
+
+    while (sim.state.lab.postRun) sim.step();
+    expect(sim.state.lab.run).toBe(pretrain);
+    expect(sim.state.lab.models[sim.state.lab.models.length - 1]!.baseModelId).toBe(baseId);
+  });
+
+  it("stops and cancels each run by its slot", () => {
+    const sim = lab2023("slots");
+    const baseId = trainBase(sim);
+    send(sim, { type: "startRun", spec: { ...BASE, name: "Next", tokens: 1e13 } });
+    send(sim, { type: "startRun", spec: postTrainingOffer(sim.state, content, baseId).spec });
+    send(sim, { type: "cancelRun", slot: "post" });
+    expect(sim.state.lab.postRun).toBeNull();
+    expect(sim.state.lab.run).not.toBeNull();
+    expect(send(sim, { type: "stopRun", slot: "post" }).some((e) => e.type === "commandRejected")).toBe(true);
+    send(sim, { type: "stopRun", slot: "pretrain" });
+    expect(sim.state.lab.run).toBeNull();
   });
 });
 

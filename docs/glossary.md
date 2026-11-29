@@ -6,7 +6,10 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 
 | Term | Meaning | In code |
 |---|---|---|
-| **Run** | One training run of a model, from planned spec to final checkpoint. Has a compute budget, a live quality curve and run incidents. Not a "job" or "experiment". A **post-training run** starts from an existing base model and keeps its quality. | `Run`, `RunSpec` |
+| **Run** | One training run of a model, from planned spec to final checkpoint. Has a compute budget, a live quality curve and run incidents. Not a "job" or "experiment". A **pretraining run** builds a base model from pretraining data. A **post-training run** starts from an existing base model, keeps its quality and adds post-training techniques and data (ADR 0012). | `Run`, `RunSpec` |
+| **Run slot** | Where a run trains. A lab has one pretraining slot and one post-training slot. When both train, post-training gets 10% of the training compute. | `RunSlot`, `LabState.run`, `LabState.postRun` |
+| **Data stage** | Whether a data source is for pretraining or post-training. | `DataSource.stage` |
+| **Post-training offer** | What post-training a base model can do now: the capabilities it adds, a ready run, its time and cost, or what it waits for. | `postTrainingOffer()` |
 | **Run incident** | Something that goes wrong (or surprisingly right) during a run: node failure, loss spike, data bug, overheating, power cap, eval surprise. The GDD calls these run events; code says incident so they are not confused with sim events. | `RunIncident` |
 | **Checkpoint** | A saved point in a run. A loss spike rolls the run back to the last one. | `Run.checkpoint` |
 | **Model** | What a finished run produces: parameters, tokens trained, quality and capabilities. | `Model` |

@@ -10,13 +10,18 @@ import {
   goingPrice,
   labKnows,
   monthlyNet,
+  POST_TRAINING_SHARE,
+  postTrainingOffer,
   RESALE_SHARE,
   previewRun,
   ROLE_INFO,
+  runIn,
   runProgress,
   valuation,
   type Command,
+  type Model,
   type Role,
+  type RunSlot,
   type RunSpec,
 } from "@scaling-law/sim";
 import type { Frame } from "../sim/protocol.js";
@@ -335,13 +340,15 @@ const VERDICT_TEXT = {
 export function PlannerPanel({ frame, send }: PanelProps) {
   const { lab, field } = frame;
   const known = labKnows(field, lab);
-  const sources = content.dataSources.filter((d) => !d.unlock_technique || known.includes(d.unlock_technique));
+  // The planner builds base models. Post-training starts from a base model in the Models list.
+  const sources = content.dataSources.filter(
+    (d) => d.stage === "pretraining" && (!d.unlock_technique || known.includes(d.unlock_technique)),
+  );
   const [name, setName] = useState("");
   const [params, setParams] = useState(1e9);
   const [tokens, setTokens] = useState(2e10);
   const [data, setData] = useState<string[]>(["web_crawl", "code", "books_papers"]);
   const [checkpointEvery, setCheckpointEvery] = useState(0.1);
-  const [baseModelId, setBaseModelId] = useState<number | null>(null);
 
   const spec: RunSpec = {
     name: name.trim() || `Model ${lab.nextModelId}`,
@@ -349,18 +356,17 @@ export function PlannerPanel({ frame, send }: PanelProps) {
     tokens,
     data: data.filter((d) => sources.some((s) => s.id === d)),
     checkpointEvery,
-    baseModelId,
+    baseModelId: null,
   };
   const preview = previewRun({ field, lab, cash: frame.cash }, content, spec);
   const best = bestQuality(lab);
-  const base = lab.models.find((m) => m.id === baseModelId);
 
   const toggle = (id: string) => setData((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
 
   return (
     <Panel
-      title="Plan a training run"
-      hint="Compute is 6 × parameters × tokens. What the planner can predict depends on what your lab knows."
+      title="Plan a base model"
+      hint="Pretraining builds a base model. Compute is 6 × parameters × tokens. What the planner can predict depends on what your lab knows."
     >
       <div className="planner">
         <div className="planner-form">
@@ -368,52 +374,19 @@ export function PlannerPanel({ frame, send }: PanelProps) {
             <span>Name</span>
             <input value={name} placeholder={`Model ${lab.nextModelId}`} maxLength={40} onChange={(e) => setName(e.target.value)} />
           </label>
-          <label className="field">
-            <span>Kind</span>
-            <select
-              value={baseModelId ?? ""}
-              onChange={(e) => {
-                const id = e.target.value === "" ? null : Number(e.target.value);
-                setBaseModelId(id);
-                if (id !== null) {
-                  setTokens(1e9);
-                  setData(["human_labeled", "preference"].filter((d) => sources.some((s) => s.id === d)));
-                } else {
-                  setTokens(20 * params);
-                  setData(["web_crawl", "code", "books_papers"]);
-                }
-              }}
-            >
-              <option value="">Pretrain a new base model</option>
-              {lab.models
-                .filter((m) => m.baseModelId === null)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    Post-train {m.name} (quality {quality(m.quality)})
-                  </option>
-                ))}
-            </select>
-          </label>
-          {base ? (
-            <p className="muted small">
-              Post-training keeps {base.name}'s quality and adds what today's techniques and the new data allow. It is
-              cheap: {count(base.params)} parameters on a small token budget.
-            </p>
-          ) : (
-            <LogSlider
-              label="Parameters"
-              value={params}
-              min={6}
-              max={13}
-              onChange={setParams}
-              hint="N: how big the model is. Bigger models learn more from each token but cost more to train and to serve."
-            />
-          )}
+          <LogSlider
+            label="Parameters"
+            value={params}
+            min={6}
+            max={13}
+            onChange={setParams}
+            hint="N: how big the model is. Bigger models learn more from each token but cost more to train and to serve."
+          />
           <LogSlider
             label="Tokens"
             value={tokens}
-            min={base ? 7 : 8}
-            max={base ? 11 : 15}
+            min={8}
+            max={15}
             onChange={setTokens}
             hint="D: how much text the model trains on."
           />
@@ -476,7 +449,7 @@ export function PlannerPanel({ frame, send }: PanelProps) {
                   </button>
                 </p>
               ) : (
-                !base && <p className="muted small">Research Compute-optimal scaling to get the best balance of size and data.</p>
+                <p className="muted small">Research Compute-optimal scaling to get the best balance of size and data.</p>
               )}
             </>
           )}
@@ -489,6 +462,9 @@ export function PlannerPanel({ frame, send }: PanelProps) {
           <button className="primary" disabled={preview.problem !== null} onClick={() => send({ type: "startRun", spec })}>
             Start training
           </button>
+          <p className="muted small">
+            A base model writes text and code. To make a chat model, post-train a base model from the Models list.
+          </p>
         </div>
       </div>
     </Panel>
@@ -497,17 +473,27 @@ export function PlannerPanel({ frame, send }: PanelProps) {
 
 // ---------------------------------------------------------------- Run
 
-export function RunPanel({ frame, send }: PanelProps) {
+export function RunPanel({ frame, send, slot }: PanelProps & { slot: RunSlot }) {
   const { lab } = frame;
-  const run = lab.run;
+  const run = runIn(lab, slot);
   if (!run) return null;
+  const post = slot === "post";
+  const other = runIn(lab, post ? "pretrain" : "post");
   const progress = runProgress(run);
   const status =
     run.pausedTicks > 0 ? "Paused: repairing a node" : run.throttle < 1 ? "Slowed down" : "Training";
   const latest = run.samples[run.samples.length - 1];
 
   return (
-    <Panel title={`Training: ${run.spec.name}`} hint="Quality rises as the model sees more tokens." className="run">
+    <Panel
+      title={`${post ? "Post-training" : "Training"}: ${run.spec.name}`}
+      hint={
+        post
+          ? "Post-training keeps the base model's quality and adds the skills of today's post-training techniques."
+          : "Quality rises as the model sees more tokens."
+      }
+      className="run"
+    >
       <div className="run-head">
         <span className={`status ${run.pausedTicks > 0 || run.throttle < 1 ? "warn" : "ok"}`}>{status}</span>
         <span>{percent(progress)} done</span>
@@ -518,24 +504,38 @@ export function RunPanel({ frame, send }: PanelProps) {
       <span className="bar big">
         <span style={{ width: percent(progress) }} />
       </span>
-      <QualityChart actual={run.samples} best={bestQuality(lab)} label="Quality so far" />
-      <p>
-        Quality now <strong>{quality(latest?.quality ?? 0)}</strong>
-      </p>
+      {other && (
+        <p className="muted small">
+          Sharing the cluster with {other.spec.name}: this run gets {percent(post ? POST_TRAINING_SHARE : 1 - POST_TRAINING_SHARE)} of
+          the training compute until one of them finishes.
+        </p>
+      )}
+      {!post && (
+        <>
+          <QualityChart actual={run.samples} best={bestQuality(lab)} label="Quality so far" />
+          <p>
+            Quality now <strong>{quality(latest?.quality ?? 0)}</strong>
+          </p>
+        </>
+      )}
       <div className="actions">
-        <button onClick={() => send({ type: "stopRun" })} title="Finish now with what the model has learned so far.">
-          Stop and keep
-        </button>
-        <button onClick={() => send({ type: "rollbackRun" })} title="Go back to the last checkpoint.">
+        {!post && (
+          <button onClick={() => send({ type: "stopRun", slot })} title="Finish now with what the model has learned so far.">
+            Stop and keep
+          </button>
+        )}
+        <button onClick={() => send({ type: "rollbackRun", slot })} title="Go back to the last checkpoint.">
           Roll back
         </button>
-        <button
-          onClick={() => send({ type: "extendRun", tokens: run.spec.tokens * 0.25 })}
-          title="Train on 25% more tokens. Pays for the extra data."
-        >
-          Extend +25%
-        </button>
-        <button className="danger" onClick={() => send({ type: "cancelRun" })} title="Throw the run away.">
+        {!post && (
+          <button
+            onClick={() => send({ type: "extendRun", tokens: run.spec.tokens * 0.25, slot })}
+            title="Train on 25% more tokens. Pays for the extra data."
+          >
+            Extend +25%
+          </button>
+        )}
+        <button className="danger" onClick={() => send({ type: "cancelRun", slot })} title="Throw the run away.">
           Cancel
         </button>
       </div>
@@ -557,10 +557,49 @@ export function RunPanel({ frame, send }: PanelProps) {
 
 // ---------------------------------------------------------------- Models
 
+/**
+ * The Post-train control for one base model: what it adds, or why it cannot
+ * yet. Only the best base model explains why it has to wait, to keep the list short.
+ */
+function PostTrain({ frame, send, base, best }: PanelProps & { base: Model; best: boolean }) {
+  const offer = postTrainingOffer({ field: frame.field, lab: frame.lab, cash: frame.cash }, content, base.id);
+  if (offer.adds.length === 0 && !best) return null;
+  const tunedCaps = new Set(frame.lab.models.filter((m) => m.baseModelId === base.id).flatMap((m) => m.capabilities));
+  const fresh = offer.adds.filter((c) => !tunedCaps.has(c));
+  if (offer.adds.length > 0 && fresh.length === 0) return null; // already post-trained with today's techniques
+  if (frame.lab.postRun?.spec.baseModelId === base.id) return <span className="post-train muted small">post-training…</span>;
+
+  let reason = offer.problem;
+  if (offer.adds.length === 0 && offer.next) {
+    const t = content.techniques.find((x) => x.id === offer.next!.technique);
+    const year = t && t.field_year > frame.date.year ? `public in ${t.field_year}, or research it` : "research it";
+    reason = `Needs ${t?.name ?? offer.next.technique} for ${capabilityName(offer.next.capability)} (${year}).`;
+  } else if (reason) {
+    reason = reason.charAt(0).toUpperCase() + reason.slice(1) + ".";
+  }
+  const time = offer.months === null ? "" : `About ${months(offer.months)}. `;
+  const title =
+    offer.adds.length > 0
+      ? `Adds ${fresh.map(capabilityName).join(", ")}. ${time}${money(offer.dataCost)} of data.${reason ? ` ${reason}` : ""}`
+      : (reason ?? "");
+  return (
+    <span className="post-train">
+      <button disabled={offer.problem !== null} title={title} onClick={() => send({ type: "startRun", spec: offer.spec })}>
+        {fresh.includes("chat") ? "Make chat model" : "Post-train"}
+      </button>
+      <span className="muted small">
+        {offer.adds.length > 0 ? `+ ${fresh.map(capabilityName).join(", ")}` : reason}
+      </span>
+    </span>
+  );
+}
+
 export function ModelsPanel({ frame, send }: PanelProps) {
   const { lab } = frame;
   if (lab.models.length === 0) return null;
   const apiOpen = labKnows(frame.field, lab).includes(API_UNLOCK_TECHNIQUE);
+  let bestBase: Model | undefined;
+  for (const m of lab.models) if (m.baseModelId === null && (!bestBase || m.quality > bestBase.quality)) bestBase = m;
   return (
     <Panel title="Models" hint="Quality is a score built from the hidden loss: about 12 points for every 10× of effective compute.">
       <table className="rows models">
@@ -604,6 +643,7 @@ export function ModelsPanel({ frame, send }: PanelProps) {
                     Serve
                   </button>
                 )}
+                {m.baseModelId === null && <PostTrain frame={frame} send={send} base={m} best={m === bestBase} />}
               </td>
             </tr>
           ))}

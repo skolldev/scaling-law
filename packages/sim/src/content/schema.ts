@@ -106,6 +106,8 @@ export const dataSourceSchema = z
     legal_risk: share,
     /** Technique that must be known before this source can be used. */
     unlock_technique: id.optional(),
+    /** Which kind of run may use this source (GDD section 9 phases). */
+    stage: z.enum(["pretraining", "post_training"]),
   })
   .strict();
 
