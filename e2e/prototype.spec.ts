@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 /**
  * Smoke test for the M1 prototype page: a playtester opens the link, buys
  * chips, looks at the plan options (and the custom sliders), starts the Best
- * quality plan and watches it train. In 2017 post-training cannot add
+ * quality plan and watches it train. Research shows payoff tags, and the
+ * finished model's run report opens by itself. In 2017 post-training cannot add
  * anything yet, so the new base model's Post-train button is disabled. The
  * Goals panel names the first investor milestone.
  */
@@ -16,6 +17,8 @@ test("a run can be planned, started and trained", async ({ page }) => {
   const goals = page.getByRole("region", { name: "Goals" });
   await expect(goals.getByRole("heading", { name: "Next: Series A" })).toBeVisible();
   await expect(goals.getByText("Train a model that writes Fluent text.")).toBeVisible();
+  // Research says what each technique buys.
+  await expect(page.getByRole("region", { name: "Research" }).getByText("Unlocks Fluent text")).toBeVisible();
   await page.getByRole("button", { name: /^Buy for/ }).click();
   await expect(page.getByText("peak FLOP/s")).toBeVisible();
   const plans = page.getByRole("group", { name: "Plan options" });
@@ -38,5 +41,8 @@ test("a run can be planned, started and trained", async ({ page }) => {
   const row = page.getByRole("row", { name: /Model 1/ });
   await expect(row).toBeVisible();
   await expect(row.getByRole("button", { name: "Post-train" })).toBeDisabled();
+  // The newest model's run report opens by itself and says what it missed.
+  await expect(row.getByRole("button", { name: "Run report for Model 1" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("region", { name: "Models" }).getByText(/^Nearest miss: Fluent text/)).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -106,7 +106,7 @@ describe("investor milestones", () => {
   it("reaches Series C with a chat model and Series D by beating the rival's latest", () => {
     const sim = Sim.create({ seed: "cd", content, startYear: 2022, rivalArchetype: "product_shop" });
     skipTo(sim, "series_c");
-    const model = { id: 1, name: "Chatty", params: 1e10, tokens: 1e11, data: [], techniques: [], quality: 50, capabilities: ["fluent_text", "chat"], month: 0, baseModelId: null };
+    const model = { id: 1, name: "Chatty", params: 1e10, tokens: 1e11, data: [], techniques: [], quality: 50, capabilities: ["fluent_text", "chat"], month: 0, baseModelId: null, report: null };
     sim.state.lab.models.push(model);
     sim.state.rival!.model = { name: "R 1", quality: 60, capabilities: [], params: 1e10, month: 0 };
     expect(reached(sim.run(10)).map((e) => e.round)).toEqual(["series_c"]);

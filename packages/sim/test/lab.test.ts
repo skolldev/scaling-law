@@ -604,7 +604,7 @@ describe("funding and cash", () => {
 
   it("values even an absurd lab below the cap instead of overflowing", () => {
     const lab = createLab();
-    lab.models.push({ id: 1, name: "Huge", params: 1e13, tokens: 1e15, data: [], techniques: [], quality: 400, capabilities: [], month: 2030 * 12, baseModelId: null });
+    lab.models.push({ id: 1, name: "Huge", params: 1e13, tokens: 1e15, data: [], techniques: [], quality: 400, capabilities: [], month: 2030 * 12, baseModelId: null, report: null });
     lab.reputation = 1e6;
     lab.finance.lastMonth.revenue = 4e15;
     expect(valuation(content, lab, 2030, 0)).toBe(VALUATION_CAP_CENTS);

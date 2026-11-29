@@ -20,6 +20,8 @@ export * from "./run.js";
 export * from "./market.js";
 export * from "./rival.js";
 export * from "./planner.js";
+export * from "./report.js";
+export * from "./payoff.js";
 export * from "./save.js";
 export * from "./formulas.js";
 export * from "./scaling.js";

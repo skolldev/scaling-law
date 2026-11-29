@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { monthlyNet, SPEEDS, type Command, type Speed } from "@scaling-law/sim";
+import { monthlyNet, researchPayoff, SPEEDS, type Command, type Speed } from "@scaling-law/sim";
 import { readQuickSave, writeQuickSave } from "../saves.js";
 import type { Frame } from "../sim/protocol.js";
 import { SimClient } from "../sim/SimClient.js";
 import { content } from "./content.js";
-import { describeEvent, postTrainingNote, type Tone } from "./describe.js";
+import { describeEvent, postTrainingNote, researchDoneNote, type Tone } from "./describe.js";
 import { money, MONTHS } from "./format.js";
 import { EndScreen, GoalsPanel, playtestNotes, useSessionTimer } from "./goals.js";
 import { PanelGuard } from "./PanelGuard.js";
 import {
   ApiPanel,
   ComputePanel,
+  DEFAULT_DRAFT,
   FinancePanel,
   MarketPanel,
   ModelsPanel,
   Panel,
+  planSettings,
   PlannerPanel,
+  type PlannerDraft,
   ResearchPanel,
   RunPanel,
   StaffPanel,
@@ -53,6 +56,12 @@ export function Prototype() {
   const dirty = useRef(false);
   /** Set when a post-training technique arrives; the next frame says which model it could improve. */
   const checkPostTraining = useRef(false);
+  /** Techniques your researchers just finished; the next frame says what each one changed. */
+  const researched = useRef<string[]>([]);
+  /** The planner's settings, shared with Research for its quality tags. */
+  const [draft, setDraft] = useState<PlannerDraft>(DEFAULT_DRAFT);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
   const addLog = useCallback((text: string, tone: Tone) => {
     const f = latest.current;
@@ -72,6 +81,16 @@ export function Prototype() {
     const offFrame = client.onFrame((f) => {
       latest.current = f;
       dirty.current = true;
+      for (const id of researched.current) {
+        const tags = researchPayoff({ field: f.field, lab: f.lab, cash: f.cash }, content, id, {
+          plan: planSettings(f, draftRef.current),
+          nowMonth: f.date.year * 12 + f.date.month - 1,
+          pointsPerMonth: 0,
+        });
+        const name = content.techniques.find((t) => t.id === id)?.name ?? id;
+        addLog(researchDoneNote(tags, name, content), "good");
+      }
+      researched.current = [];
       if (checkPostTraining.current) {
         checkPostTraining.current = false;
         const note = postTrainingNote(f, content);
@@ -86,7 +105,8 @@ export function Prototype() {
     }, REDRAW_MS);
     const offEvents = client.onEvents((events) => {
       for (const e of events) {
-        const d = describeEvent(e, content);
+        if (e.type === "researchCompleted") researched.current.push(e.technique);
+        const d = e.type === "researchCompleted" ? null : describeEvent(e, content);
         if (d) addLog(d.text, d.tone);
         if (e.type === "techniquePublic" || e.type === "researchCompleted") {
           if (content.techniques.find((t) => t.id === e.technique)?.field === "post_training") checkPostTraining.current = true;
@@ -210,7 +230,7 @@ export function Prototype() {
             <StaffPanel frame={frame} send={send} />
           </PanelGuard>
           <PanelGuard name="Research">
-            <ResearchPanel frame={frame} send={send} />
+            <ResearchPanel frame={frame} send={send} draft={draft} />
           </PanelGuard>
           <PanelGuard name="Compute">
             <ComputePanel frame={frame} send={send} />
@@ -226,7 +246,7 @@ export function Prototype() {
           {/* Kept mounted while a run trains so the last plan is still there afterwards. */}
           <div hidden={frame.lab.run !== null}>
             <PanelGuard name="Plan a base model">
-              <PlannerPanel frame={frame} send={send} />
+              <PlannerPanel frame={frame} send={send} draft={draft} setDraft={setDraft} />
             </PanelGuard>
           </div>
           <PanelGuard name="Models">

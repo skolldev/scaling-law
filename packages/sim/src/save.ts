@@ -17,7 +17,7 @@ import type { SimState } from "./sim.js";
  * When the state shape changes: bump SAVE_VERSION and add a migration from the
  * previous version. Every save in packages/sim/test/saves must still load.
  */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const MAGIC = [0x53, 0x4c, 0x41, 0x57]; // "SLAW"
 const HEADER_BYTES = 8;
 
@@ -100,6 +100,25 @@ export const migrations: Record<number, (state: RawState) => RawState> = {
         finance: { ...finance, rounds: [], equitySold: finance.equitySold, revenueTotal: 0, bankrupt },
       },
       end: { month: 2024 * 12, over: false },
+    };
+  },
+  // v6 (prototype round 2): finished runs leave a report on their model, and
+  // run incidents record the time they cost. Older models have no report;
+  // incidents of a run in progress count as costing nothing.
+  5: (s) => {
+    const lab = s.lab as RawState;
+    const withCosts = (run: RawState | null) =>
+      run
+        ? { ...run, incidents: (run.incidents as RawState[]).map((i) => ({ ...i, monthsLost: 0 })) }
+        : null;
+    return {
+      ...s,
+      lab: {
+        ...lab,
+        models: (lab.models as RawState[]).map((m) => ({ ...m, report: null })),
+        run: withCosts(lab.run as RawState | null),
+        postRun: withCosts(lab.postRun as RawState | null),
+      },
     };
   },
 };

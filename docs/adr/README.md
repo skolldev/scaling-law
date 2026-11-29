@@ -20,3 +20,4 @@ Template: **Status** (proposed, accepted, superseded by NNNN), **Context**, **De
 | [0012](0012-post-training-step.md) | Post-training is its own step with its own run slot | Accepted |
 | [0013](0013-investor-milestones.md) | Investor milestones, the end of the game and the score | Accepted |
 | [0014](0014-planner-plan-options.md) | The planner offers plan options for a training budget | Accepted |
+| [0015](0015-research-payoff-and-run-report.md) | Research shows its payoff and every run leaves a report | Accepted |

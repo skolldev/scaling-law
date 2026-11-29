@@ -96,7 +96,56 @@ export interface Run {
   throttle: number;
   throttleTicks: number;
   samples: RunSample[];
-  incidents: { kind: RunIncident; month: number }[];
+  incidents: RunIncidentRecord[];
+}
+
+export interface RunIncidentRecord {
+  kind: RunIncident;
+  month: number;
+  /** Calendar months of training the incident cost: paused, slowed or rolled back. 0 when it cost none. */
+  monthsLost: number;
+}
+
+/**
+ * What most held a finished run back (prototype round 2, section 3.6). Each
+ * gain is how much quality fixing it alone would have added at the same compute.
+ */
+export type RunLimit =
+  | { kind: "split"; tooFew: "tokens" | "params"; gain: number }
+  /** `mix` is the best mix of the pretraining sources the lab could use. */
+  | { kind: "data"; gain: number; epochs: number; mix: string[] }
+  | { kind: "techniques"; gain: number; techniques: string[] };
+
+/** The capability a model came closest to without getting, and what it lacked. */
+export interface MissedCapability {
+  capability: string;
+  /** Quality points short of its floor, 0 if the floor was met. */
+  qualityShort: number;
+  /** Techniques the lab did not know. */
+  techniques: string[];
+  /** Pretraining data that was not in the mix. */
+  data: string[];
+  /** Capabilities it builds on that the model lacked. */
+  capabilities: string[];
+  /** A base model that would get it from post-training. */
+  postTraining: boolean;
+}
+
+/** The short report a finished run leaves on its model. */
+export interface RunReport {
+  /** Share of the planned run that was trained (less than 1 if stopped early). */
+  progress: number;
+  /** Biggest first; only limits worth at least REPORT_MIN_GAIN quality. Empty for post-training. */
+  limits: RunLimit[];
+  /** Incidents by kind, in RUN_INCIDENTS order. */
+  incidents: { kind: RunIncident; count: number; monthsLost: number }[];
+  /** Quality data bugs cost. */
+  dataBugQuality: number;
+  /** Net points eval surprises moved the capability check. */
+  evalSurprise: number;
+  /** Capabilities no earlier model of the lab had. */
+  gained: string[];
+  missed: MissedCapability | null;
 }
 
 export interface Model {
@@ -111,6 +160,8 @@ export interface Model {
   capabilities: string[];
   month: number;
   baseModelId: number | null;
+  /** What held the run back and what happened during it. Null for models from before reports. */
+  report: RunReport | null;
 }
 
 export interface ApiState {

@@ -18,7 +18,7 @@ export const SECRET_LEAK_PER_MONTH = 0.02;
 /** Reputation from publishing: per 100 research points of the technique. Placeholder. */
 export const REPUTATION_PER_100_POINTS = 4;
 
-export function researchPointsPerMonth(staff: readonly Staff[]): number {
+export function researchPointsPerMonth(staff: readonly Pick<Staff, "role">[]): number {
   let points = 0;
   for (const p of staff) {
     if (p.role === "researcher") points += RESEARCH_POINTS_PER_MONTH.researcher;

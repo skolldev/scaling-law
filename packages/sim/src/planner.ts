@@ -17,7 +17,7 @@ import {
   validateRunSpec,
   type RunView,
 } from "./run.js";
-import { capabilitiesFor, effectiveScale, recipeQuality, type Recipe } from "./scaling.js";
+import { bestSplit, capabilitiesFor, OPTIMAL_TOKENS_PER_PARAM, effectiveScale, recipeQuality, type Recipe } from "./scaling.js";
 
 /**
  * The run planner (GDD section 9). What it shows depends on what the lab
@@ -74,38 +74,6 @@ function plannedTrainFlops(view: RunView, content: Content, spec: RunSpec): numb
     startingShare(view.lab, slotFor(spec)) *
     (1 - checkpointOverhead(Math.max(spec.checkpointEvery, MIN_CHECKPOINT_EVERY)))
   );
-}
-
-/** Tokens-per-parameter ratios the compute-optimal search tries: 2 to about 1,000, 10% apart. */
-const SEARCH_RATIO_START = 2;
-const SEARCH_RATIO_STEP = 1.1;
-const SEARCH_RATIO_END = 1000;
-
-/**
- * The split of `flops` into N and D that scores best with these techniques
- * and data: what a lab that knows Compute-optimal scaling would pick. The
- * published fit puts the optimum well above 20 tokens per parameter at large
- * compute, and the data mix's size limits it (ADR 0014). Searches a fixed
- * ladder of ratios, so it needs no transcendental math and is deterministic.
- */
-export function bestSplit(
-  content: Content,
-  flops: number,
-  techniques: readonly string[],
-  data: readonly string[],
-): { params: number; tokens: number } {
-  let best = computeOptimal(flops, OPTIMAL_TOKENS_PER_PARAM);
-  if (data.length === 0) return best;
-  let bestQ = recipeQuality(content, { ...best, techniques, data });
-  for (let ratio = SEARCH_RATIO_START; ratio <= SEARCH_RATIO_END; ratio *= SEARCH_RATIO_STEP) {
-    const split = computeOptimal(flops, ratio);
-    const q = recipeQuality(content, { ...split, techniques, data });
-    if (q > bestQ) {
-      best = split;
-      bestQ = q;
-    }
-  }
-  return best;
 }
 
 export function previewRun(view: RunView, content: Content, spec: RunSpec): RunPreview {
@@ -175,8 +143,6 @@ export const MIN_BUDGET_MONTHS = 1;
 export const MAX_BUDGET_MONTHS = 12;
 /** Tokens per parameter labs used before compute-optimal scaling (a pre-2022 habit). Placeholder. */
 export const RULE_OF_THUMB_TOKENS_PER_PARAM = 2;
-/** Where the compute-optimal search starts: the published rule of about 20 tokens per parameter. */
-export const OPTIMAL_TOKENS_PER_PARAM = 20;
 /** "Cheap to serve" divides parameters by this and multiplies tokens by it: same compute. */
 export const CHEAP_TO_SERVE_FACTOR = 4;
 /** "Quick test" spends this share of the budget. */

@@ -70,6 +70,16 @@ describe("save library", () => {
     expect(migrations[3]!({ lab: { run: pretrain } }).lab).toEqual({ run: pretrain, postRun: null });
   });
 
+  it("v5 saves give old models no report and old incidents no cost", () => {
+    const run = { spec: { baseModelId: null }, incidents: [{ kind: "node_failure", month: 3 }] };
+    const migrated = migrations[5]!({ lab: { run, postRun: null, models: [{ id: 1 }] } });
+    expect(migrated.lab).toEqual({
+      run: { ...run, incidents: [{ kind: "node_failure", month: 3, monthsLost: 0 }] },
+      postRun: null,
+      models: [{ id: 1, report: null }],
+    });
+  });
+
   it.each(files)("%s loads and keeps running", (file) => {
     const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, file))));
     const sim = new Sim(state, content);

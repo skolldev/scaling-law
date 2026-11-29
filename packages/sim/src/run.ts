@@ -11,6 +11,7 @@ import {
   type Model,
   type Run,
   type RunIncident,
+  type RunIncidentRecord,
   type RunSlot,
   type RunSpec,
 } from "./lab.js";
@@ -18,6 +19,7 @@ import { mulCents, dollars, type Cents } from "./money.js";
 import type { Prng } from "./prng.js";
 import { capabilitiesFor, dataMix, recipeQuality, type Recipe } from "./scaling.js";
 import { log10 } from "./dmath.js";
+import { runReport } from "./report.js";
 import type { SimState } from "./sim.js";
 
 /**
@@ -246,27 +248,35 @@ function sample(input: RunTickInput, run: Run): void {
 
 function incident(input: RunTickInput, run: Run, kind: RunIncident): void {
   const { state: s, rng, ticksPerMonth: tpm } = input;
-  run.incidents.push({ kind, month: Math.floor(input.month) });
+  const record: RunIncidentRecord = { kind, month: Math.floor(input.month), monthsLost: 0 };
+  run.incidents.push(record);
   switch (kind) {
     case "node_failure": {
       const infra = s.staff.filter((p) => p.role === "infra_engineer").length;
       run.pausedTicks = Math.max(1, Math.round((tpm * NODE_REPAIR_MONTHS) / (1 + 0.5 * infra)));
+      record.monthsLost = run.pausedTicks / tpm;
       break;
     }
-    case "loss_spike":
+    case "loss_spike": {
+      // Time to redo the lost work at full speed.
+      const perMonth = input.trainFlops * (1 - checkpointOverhead(run.spec.checkpointEvery)) * input.secondsPerTick * tpm;
+      if (perMonth > 0) record.monthsLost = (run.flopsDone - run.checkpoint) / perMonth;
       run.flopsDone = run.checkpoint;
       run.samples.push({ progress: runProgress(run), quality: runQualityAt(input.content, s.lab, run, runProgress(run)) });
       break;
+    }
     case "data_bug":
       run.dataPenalty *= DATA_BUG_PENALTY;
       break;
     case "overheating":
       run.throttle = OVERHEAT.throttle;
       run.throttleTicks = Math.round(tpm * OVERHEAT.months);
+      record.monthsLost = OVERHEAT.months * (1 - OVERHEAT.throttle);
       break;
     case "power_cap":
       run.throttle = Math.min(run.throttle, POWER_CAP.throttle);
       run.throttleTicks = Math.max(run.throttleTicks, Math.round(tpm * POWER_CAP.months));
+      record.monthsLost = POWER_CAP.months * (1 - POWER_CAP.throttle);
       break;
     case "eval_surprise":
       run.surprise += rng.chance(0.6) ? EVAL_SURPRISE_POINTS : -EVAL_SURPRISE_POINTS;
@@ -348,7 +358,9 @@ export function finishRun(
     }),
     month,
     baseModelId: run.spec.baseModelId,
+    report: null,
   };
+  model.report = runReport(content, s, run, model, progress);
   lab.models.push(model);
   setRunIn(lab, slot, null);
   emit({ type: "runFinished", modelId: model.id, name: model.name, quality, capabilities: model.capabilities });

@@ -123,6 +123,10 @@ The planner shows the same thing from the other side: "Researching Compute-optim
 
 When research finishes, the note says what changed: "Few-shot prompting done. You can open the API now, 14 months before anyone else."
 
+*Done in step 5: see [ADR 0015](adr/0015-research-payoff-and-run-report.md). Changes from this plan:*
+- *The quality tag uses the planner's real settings, which moved from the planner panel into the Prototype so Research can read them.*
+- *Before research, the time tag says when research would be too slow to beat the field clock.*
+
 ### 3.5 API economy
 
 - **The going price depends on quality.** Frontier quality has a price that falls slowly. Each step behind the frontier is much cheaper. That matches how real prices fall fast for a fixed level of skill but slowly at the top.
@@ -141,6 +145,11 @@ To help players say why a run went well or badly (an M1 exit criterion), a finis
 - Quality, and what limited it most: too few tokens, too few parameters, weak data or missing techniques.
 - Incidents and what each cost in time or quality.
 - Capabilities gained, and the nearest capability missed with what it lacked: "Chat: needs post-training."
+
+*Done in step 5: see [ADR 0015](adr/0015-research-payoff-and-run-report.md). Changes from this plan:*
+- *The report is stored on the model (save version 6), so it survives saving and loading. The newest model's report opens by itself in the Models list.*
+- *Each limit comes with a tip: which plan or data mix to try.*
+- *Run incidents now record the time they cost.*
 
 ## 4. Out of scope
 

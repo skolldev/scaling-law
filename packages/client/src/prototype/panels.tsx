@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   API_REQUIRED_CAPABILITY,
   API_UNLOCK_TECHNIQUE,
@@ -16,6 +16,8 @@ import {
   POST_TRAINING_SHARE,
   postTrainingOffer,
   RESALE_SHARE,
+  researchPayoff,
+  researchPointsPerMonth,
   previewRun,
   ROLE_INFO,
   RULE_OF_THUMB_TOKENS_PER_PARAM,
@@ -25,6 +27,7 @@ import {
   valuation,
   type Command,
   type Model,
+  type PayoffTag,
   type PlanKind,
   type PlanOption,
   type Role,
@@ -34,10 +37,41 @@ import {
 import type { Frame } from "../sim/protocol.js";
 import { QualityChart } from "./Chart.js";
 import { content } from "./content.js";
-import { INCIDENT_TEXT } from "./describe.js";
+import { INCIDENT_TEXT, payoffText, payoffTime, reportLines } from "./describe.js";
 import { centsPerBillion, count, dollarsPerMillion, money, monthName, months, percent, pricePerM, quality, sci } from "./format.js";
 
 export type Send = (command: Command) => void;
+
+/**
+ * The planner's settings. They live in the Prototype so the Research panel
+ * can price its quality tags against the run the player is planning.
+ */
+export interface PlannerDraft {
+  budget: number;
+  data: string[];
+  checkpointEvery: number;
+}
+
+export const DEFAULT_DRAFT: PlannerDraft = { budget: 3, data: ["web_crawl", "code", "books_papers"], checkpointEvery: 0.1 };
+
+/** Pretraining data sources the lab can use now. */
+function pretrainingSources(frame: Frame) {
+  const known = labKnows(frame.field, frame.lab);
+  return content.dataSources.filter(
+    (d) => d.stage === "pretraining" && (!d.unlock_technique || known.includes(d.unlock_technique)),
+  );
+}
+
+/** The planner settings as planOptions and researchPayoff take them. */
+export function planSettings(frame: Frame, draft: PlannerDraft) {
+  const sources = pretrainingSources(frame);
+  return {
+    budgetMonths: draft.budget,
+    data: draft.data.filter((d) => sources.some((s) => s.id === d)),
+    checkpointEvery: draft.checkpointEvery,
+    year: frame.date.year + (frame.date.month - 1) / 12,
+  };
+}
 
 interface PanelProps {
   frame: Frame;
@@ -127,15 +161,64 @@ export function StaffPanel({ frame, send }: PanelProps) {
 
 // ---------------------------------------------------------------- Research
 
-export function ResearchPanel({ frame, send }: PanelProps) {
+function Payoff({ tags }: { tags: readonly PayoffTag[] }) {
+  const chips = tags.map((t) => payoffText(t, content)).filter((t): t is string => t !== null);
+  const time = payoffTime(tags);
+  return (
+    <span className="payoff">
+      {chips.length > 0 && (
+        <span className="caps">
+          {chips.map((c) => (
+            <span key={c} className="cap pay">
+              {c}
+            </span>
+          ))}
+        </span>
+      )}
+      {time && <span className="muted small">{time}</span>}
+    </span>
+  );
+}
+
+/**
+ * Payoff tags for techniques. The quality tag runs the planner twice per
+ * technique, so it is memoized on what it depends on; the rest is cheap and
+ * follows research progress every frame.
+ */
+function usePayoffs(frame: Frame, draft: PlannerDraft, ids: readonly string[]): Map<string, PayoffTag[]> {
+  const { lab, field } = frame;
+  const settings = planSettings(frame, draft);
+  const known = labKnows(field, lab);
+  const qualityKey = JSON.stringify([ids, known, settings.budgetMonths, settings.data, settings.checkpointEvery, lab.cluster, lab.run !== null, lab.postRun !== null, frame.date.year]);
+  const quality = useMemo(() => {
+    const out = new Map<string, PayoffTag[]>();
+    for (const id of ids) {
+      const tags = researchPayoff({ field, lab, cash: frame.cash }, content, id, { plan: settings, nowMonth: 0, pointsPerMonth: 0 });
+      out.set(id, tags.filter((t) => t.kind === "quality"));
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on qualityKey
+  }, [qualityKey]);
+  const now = nowMonth(frame);
+  const points = researchPointsPerMonth(frame.staff);
+  const out = new Map<string, PayoffTag[]>();
+  for (const id of ids) {
+    const rest = researchPayoff({ field, lab, cash: frame.cash }, content, id, { plan: null, nowMonth: now, pointsPerMonth: points });
+    out.set(id, [...(quality.get(id) ?? []), ...rest]);
+  }
+  return out;
+}
+
+export function ResearchPanel({ frame, send, draft }: PanelProps & { draft: PlannerDraft }) {
   const { lab, field } = frame;
   const known = labKnows(field, lab);
   const queued = new Set(lab.research.queue.map((q) => q.technique));
-  const points = frame.staff.reduce((n, p) => n + (p.role === "researcher" ? 8 : p.role === "ml_engineer" ? 3 : 0), 0);
+  const points = researchPointsPerMonth(frame.staff);
   const year = frame.date.year;
   const available = content.techniques
     .filter((t) => canResearch(t, known) && !queued.has(t.id))
     .sort((a, b) => a.field_year - b.field_year || a.name.localeCompare(b.name));
+  const payoffs = usePayoffs(frame, draft, [...lab.research.queue.map((q) => q.technique), ...available.map((t) => t.id)]);
 
   return (
     <Panel
@@ -182,6 +265,7 @@ export function ResearchPanel({ frame, send }: PanelProps) {
                     <span className="bar">
                       <span style={{ width: percent(t ? Math.min(1, q.points / t.research_cost) : 0) }} />
                     </span>
+                    <Payoff tags={payoffs.get(q.technique) ?? []} />
                   </span>
                   <button onClick={() => send({ type: "cancelResearch", technique: q.technique })} aria-label="Cancel">
                     ×
@@ -200,8 +284,9 @@ export function ResearchPanel({ frame, send }: PanelProps) {
               {t.name}
               <span className="muted small">
                 {" "}
-                · {t.field_year} · {t.research_cost} pts · {points > 0 ? months(t.research_cost / points) : "no researchers"}
+                · {t.research_cost} pts · {points > 0 ? months(t.research_cost / points) : "no researchers"}
               </span>
+              <Payoff tags={payoffs.get(t.id) ?? []} />
             </span>
             <button onClick={() => send({ type: "queueResearch", technique: t.id })}>Queue</button>
           </li>
@@ -421,31 +506,24 @@ function PlanCard({
   );
 }
 
-export function PlannerPanel({ frame, send }: PanelProps) {
+export function PlannerPanel({ frame, send, draft, setDraft }: PanelProps & { draft: PlannerDraft; setDraft: (d: PlannerDraft) => void }) {
   const { lab, field } = frame;
   const known = labKnows(field, lab);
   // The planner builds base models. Post-training starts from a base model in the Models list.
-  const sources = content.dataSources.filter(
-    (d) => d.stage === "pretraining" && (!d.unlock_technique || known.includes(d.unlock_technique)),
-  );
+  const sources = pretrainingSources(frame);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<PlanKind | "custom">("best_quality");
-  const [budget, setBudget] = useState(3);
   const [params, setParams] = useState(1e9);
   const [tokens, setTokens] = useState(2e10);
-  const [data, setData] = useState<string[]>(["web_crawl", "code", "books_papers"]);
-  const [checkpointEvery, setCheckpointEvery] = useState(0.1);
+  const { budget, data, checkpointEvery } = draft;
+  const setBudget = (b: number) => setDraft({ ...draft, budget: b });
+  const setCheckpointEvery = (c: number) => setDraft({ ...draft, checkpointEvery: c });
 
-  const mix = data.filter((d) => sources.some((s) => s.id === d));
+  const settings = planSettings(frame, draft);
+  const mix = settings.data;
   const runName = name.trim() || `Model ${lab.nextModelId}`;
   const view = { field, lab, cash: frame.cash };
-  const plan = planOptions(view, content, {
-    budgetMonths: budget,
-    data: mix,
-    checkpointEvery,
-    name: runName,
-    year: frame.date.year + (frame.date.month - 1) / 12,
-  });
+  const plan = planOptions(view, content, { ...settings, name: runName });
   const chosen = mode === "custom" ? undefined : plan?.options.find((o) => o.kind === mode);
   const custom = !chosen;
   const spec: RunSpec = chosen ? chosen.spec : { name: runName, params, tokens, data: mix, checkpointEvery, baseModelId: null };
@@ -459,7 +537,8 @@ export function PlannerPanel({ frame, send }: PanelProps) {
       ? "your API demand"
       : `${percent(SERVING_REFERENCE_SHARE)} of today's API market`;
 
-  const toggle = (id: string) => setData((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+  const toggle = (id: string) =>
+    setDraft({ ...draft, data: data.includes(id) ? data.filter((x) => x !== id) : [...data, id] });
   const openCustom = () => {
     if (chosen) {
       setParams(chosen.spec.params);
@@ -760,9 +839,26 @@ function PostTrain({ frame, send, base, best }: PanelProps & { base: Model; best
   );
 }
 
+function RunReportView({ model }: { model: Model }) {
+  if (!model.report) return <p className="muted small">No report: this model was trained before reports existed.</p>;
+  return (
+    <ul className="report">
+      {reportLines(model.report, model.baseModelId === null, content).map((l) => (
+        <li key={l.text} className={l.tone}>
+          {l.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ModelsPanel({ frame, send }: PanelProps) {
   const { lab } = frame;
+  // Which model's report is open: undefined follows the newest model, null closes all.
+  const [open, setOpen] = useState<number | null | undefined>(undefined);
   if (lab.models.length === 0) return null;
+  const newest = lab.models[lab.models.length - 1];
+  const shown = open === undefined ? newest?.id : open;
   const apiOpen = labKnows(frame.field, lab).includes(API_UNLOCK_TECHNIQUE);
   let bestBase: Model | undefined;
   for (const m of lab.models) if (m.baseModelId === null && (!bestBase || m.quality > bestBase.quality)) bestBase = m;
@@ -781,7 +877,8 @@ export function ModelsPanel({ frame, send }: PanelProps) {
         </thead>
         <tbody>
           {[...lab.models].reverse().map((m) => (
-            <tr key={m.id} className={lab.api.modelId === m.id ? "on" : ""}>
+            <Fragment key={m.id}>
+            <tr className={lab.api.modelId === m.id ? "on" : ""}>
               <td>{m.name}</td>
               <td className="muted">{monthName(m.month)}</td>
               <td className="num muted">{count(m.params)}</td>
@@ -810,8 +907,23 @@ export function ModelsPanel({ frame, send }: PanelProps) {
                   </button>
                 )}
                 {m.baseModelId === null && <PostTrain frame={frame} send={send} base={m} best={m === bestBase} />}
+                <button
+                  aria-expanded={shown === m.id}
+                  aria-label={`Run report for ${m.name}`}
+                  onClick={() => setOpen(shown === m.id ? null : m.id)}
+                >
+                  Report
+                </button>
               </td>
             </tr>
+            {shown === m.id && (
+              <tr className="report-row">
+                <td colSpan={6}>
+                  <RunReportView model={m} />
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>

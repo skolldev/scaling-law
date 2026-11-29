@@ -772,3 +772,47 @@ ul.incidents li {
   padding: 6px 8px;
   resize: vertical;
 }
+
+/* ------------------------------------------------------------ research payoff and run report */
+
+.payoff {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 3px;
+}
+
+.payoff .caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.cap.pay {
+  white-space: normal;
+}
+
+ul.report {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--paper-2);
+  border-radius: 0 7px 7px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+ul.report li.bad {
+  color: var(--bad);
+}
+
+ul.report li.good {
+  color: var(--accent-ink);
+}
+
+table.rows tr.report-row td {
+  padding-top: 0;
+}

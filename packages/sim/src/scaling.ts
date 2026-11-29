@@ -178,3 +178,37 @@ export function frontierQuality(content: Content, year: number, month: number): 
   const techniques = content.techniques.filter((t) => t.field_year <= year).map((t) => t.id);
   return recipeQuality(content, frontierRecipe(content, frontierFlops(content, year, month), techniques));
 }
+
+/** The published rule of about 20 tokens per parameter, where the best-split search starts. */
+export const OPTIMAL_TOKENS_PER_PARAM = 20;
+/** Tokens-per-parameter ratios the best-split search tries: 2 to about 1,000, 10% apart. */
+const SEARCH_RATIO_START = 2;
+const SEARCH_RATIO_STEP = 1.1;
+const SEARCH_RATIO_END = 1000;
+
+/**
+ * The split of `flops` into N and D that scores best with these techniques
+ * and data: what a lab that knows Compute-optimal scaling would pick. The
+ * published fit puts the optimum well above 20 tokens per parameter at large
+ * compute, and the data mix's size limits it (ADR 0014). Searches a fixed
+ * ladder of ratios, so it needs no transcendental math and is deterministic.
+ */
+export function bestSplit(
+  content: Content,
+  flops: number,
+  techniques: readonly string[],
+  data: readonly string[],
+): { params: number; tokens: number } {
+  let best = computeOptimal(flops, OPTIMAL_TOKENS_PER_PARAM);
+  if (data.length === 0) return best;
+  let bestQ = recipeQuality(content, { ...best, techniques, data });
+  for (let ratio = SEARCH_RATIO_START; ratio <= SEARCH_RATIO_END; ratio *= SEARCH_RATIO_STEP) {
+    const split = computeOptimal(flops, ratio);
+    const q = recipeQuality(content, { ...split, techniques, data });
+    if (q > bestQ) {
+      best = split;
+      bestQ = q;
+    }
+  }
+  return best;
+}
