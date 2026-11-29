@@ -2,11 +2,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   API_REQUIRED_CAPABILITY,
   API_UNLOCK_TECHNIQUE,
-  apiReferencePrice,
   bestQuality,
   canResearch,
   chipCount,
   clusterPeakFlops,
+  frontierQuality,
+  goingPrice,
   labKnows,
   monthlyNet,
   RESALE_SHARE,
@@ -22,7 +23,7 @@ import type { Frame } from "../sim/protocol.js";
 import { QualityChart } from "./Chart.js";
 import { content } from "./content.js";
 import { INCIDENT_TEXT } from "./describe.js";
-import { count, money, monthName, months, percent, pricePerM, quality, sci } from "./format.js";
+import { centsPerBillion, count, dollarsPerMillion, money, monthName, months, percent, pricePerM, quality, sci } from "./format.js";
 
 export type Send = (command: Command) => void;
 
@@ -618,14 +619,19 @@ export function ApiPanel({ frame, send }: PanelProps) {
   const { lab } = frame;
   const api = lab.api;
   const model = lab.models.find((m) => m.id === api.modelId);
-  const year = nowMonth(frame) / 12;
-  const reference = apiReferencePrice(year);
+  const { year } = frame.date;
+  const month = frame.date.month - 1;
+  // The going price for the served model, or for frontier quality when none is served.
+  const going = goingPrice(content, model?.quality ?? frontierQuality(content, year, month), year, month);
   const [price, setPrice] = useState("");
   const unlocked = labKnows(frame.field, lab).includes(API_UNLOCK_TECHNIQUE);
   const overloaded = model !== undefined && api.users > api.capacity * 1.01;
 
   return (
-    <Panel title="API" hint="Developers pay per token. Prices fall every year as chips and techniques improve.">
+    <Panel
+      title="API"
+      hint="Developers pay per token. The going rate depends on how your model compares with the best of its time, and falls fast as your model ages."
+    >
       {!unlocked ? (
         <p className="muted">
           The API needs {API_TECHNIQUE_NAME}. It goes public in{" "}
@@ -655,32 +661,37 @@ export function ApiPanel({ frame, send }: PanelProps) {
           {overloaded && <p className="warn small">Not enough serving capacity. Users are hitting rate limits and leaving.</p>}
         </>
       )}
-      <div className="buy">
-        <span className="small">
-          Price {pricePerM(api.priceCents)} per million tokens <span className="muted">(going rate {pricePerM(reference)})</span>
-        </span>
-        <input
-          type="number"
-          min={0.001}
-          step={0.1}
-          placeholder={(api.priceCents / 100).toString()}
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          aria-label="New price in dollars per million tokens"
-        />
-        <button
-          disabled={!(Number(price) > 0)}
-          onClick={() => {
-            send({ type: "setApiPrice", priceCents: Math.max(1, Math.round(Number(price) * 100)) });
-            setPrice("");
-          }}
-        >
-          Set
-        </button>
-        <button onClick={() => send({ type: "setApiPrice", priceCents: Math.max(1, Math.round(reference)) })}>
-          Use going rate
-        </button>
-      </div>
+      {unlocked && (
+        <div className="buy">
+          <span className="small">
+            Price {pricePerM(api.priceCentsPerBillion)} per million tokens{" "}
+            <span className="muted">
+              ({model ? "going rate" : "frontier models go for"} {pricePerM(going)})
+            </span>
+          </span>
+          <input
+            type="number"
+            min={0.00001}
+            step="any"
+            placeholder={dollarsPerMillion(api.priceCentsPerBillion).toString()}
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            aria-label="New price in dollars per million tokens"
+          />
+          <button
+            disabled={!(Number(price) > 0)}
+            onClick={() => {
+              send({ type: "setApiPrice", priceCentsPerBillion: centsPerBillion(Number(price)) });
+              setPrice("");
+            }}
+          >
+            Set
+          </button>
+          <button onClick={() => send({ type: "setApiPrice", priceCentsPerBillion: Math.max(1, Math.round(going)) })}>
+            Use going rate
+          </button>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -712,7 +723,7 @@ export function MarketPanel({ frame }: PanelProps) {
                 <Caps ids={rival.model.capabilities} />
               </p>
               <p className="small">
-                API share {percent(rival.share)} · price {pricePerM(rival.priceCents)}
+                API share {percent(rival.share)} · price {pricePerM(rival.priceCentsPerBillion)}
                 {ourShare > 0 && <span className="muted"> · you: {count(lab.api.demand)} tokens/s of demand</span>}
               </p>
             </>
@@ -734,7 +745,10 @@ export function FinancePanel({ frame, send }: PanelProps) {
   const f = frame.lab.finance;
   const last = f.lastMonth;
   const net = monthlyNet(last);
-  const worth = useMemo(() => valuation(frame.lab), [frame.lab]);
+  const worth = useMemo(
+    () => valuation(content, frame.lab, frame.date.year, frame.date.month - 1),
+    [frame.lab, frame.date.year, frame.date.month],
+  );
   return (
     <Panel title="Money" hint="Salaries and compute are paid monthly. Chips and data are paid when you buy them.">
       <dl className="facts">

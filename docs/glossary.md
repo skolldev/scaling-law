@@ -20,7 +20,8 @@ Terms used in code, data and design documents. Use these names in identifiers, U
 | **Loss** | The hidden number from the scaling formula, lower is better. Never shown to players; they see the quality score. | `scalingLoss()` |
 | **Serving capacity** | Tokens per second the serving share of the cluster can produce with the deployed model (2N FLOPs a token). | `servingCapacity()` |
 | **Train share** | The train-vs-serve split: the share of the cluster given to training. The rest serves products. | `ClusterState.trainShare` |
-| **Going price** | The market's price per million tokens in a year. Falls every year (deflation). | `apiReferencePrice()` |
+| **Frontier quality** | The quality of a compute-optimal model on a month's frontier compute with every public technique. Prices and valuations compare models with it. | `frontierQuality()` |
+| **Going price** | What the market pays for a model of a given quality in a month, in cents per billion tokens. Frontier quality costs $20 per million in 2020 and falls 0.8× a year; each 20 points behind the frontier is ten times cheaper (ADR 0011). | `goingPrice()` |
 | **Cluster** | A set of racks joined by one interconnect tier that can run one training run or serve together. M1 has one abstract cluster of chips; racks arrive in M2. | `ClusterState` |
 | **Era** | A span of years with its own time scale (how many game days a calendar month lasts). | `Era`, `data/eras.toml` |
 | **Archetype** | A rival template (Research purist, Product shop...). Rivals in a run are randomized from archetypes. | `Rival`, `data/rivals.toml` |

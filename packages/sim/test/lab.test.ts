@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { apiReferencePrice, recipeQuality, Sim, type Command, type SimEvent } from "../src/index.js";
+import {
+  apiMarketTokens,
+  createLab,
+  developerValue,
+  frontierQuality,
+  goingPrice,
+  marketShares,
+  recipeQuality,
+  Sim,
+  valuation,
+  VALUATION_CAP_CENTS,
+  type Command,
+  type SimEvent,
+} from "../src/index.js";
 import { baseContent } from "./helpers.js";
 
 const content = baseContent();
@@ -375,18 +388,79 @@ describe("API product", () => {
   });
 
   it("sells more tokens at a lower price", () => {
-    const demandAt = (priceCents: number) => {
+    const demandAt = (priceCentsPerBillion: number) => {
       const sim = apiLab();
       send(sim, { type: "deployModel", modelId: 1 });
-      send(sim, { type: "setApiPrice", priceCents });
+      send(sim, { type: "setApiPrice", priceCentsPerBillion });
       return sim.state.lab.api.demand;
     };
-    expect(demandAt(500)).toBeGreaterThan(demandAt(2000));
+    expect(demandAt(500_000)).toBeGreaterThan(demandAt(2_000_000));
   });
 
-  it("deflates the reference token price every year", () => {
-    expect(apiReferencePrice(2021) / apiReferencePrice(2020)).toBeCloseTo(0.4, 9);
-    expect(apiReferencePrice(2020)).toBe(2000);
+  it("earns less at 100 times the going price than at the going price", () => {
+    const revenueAt = (factor: number) => {
+      const sim = apiLab();
+      sim.enqueue({ type: "setTrainShare", share: 0 });
+      const model = sim.state.lab.models[0]!;
+      const going = goingPrice(content, model.quality, 2020, 1);
+      send(sim, { type: "setApiPrice", priceCentsPerBillion: Math.round(going * factor) });
+      send(sim, { type: "deployModel", modelId: 1 });
+      runUntil(sim, 2020, 4);
+      return sim.state.lab.finance.lastMonth.revenue;
+    };
+    const fair = revenueAt(1);
+    expect(fair).toBeGreaterThan(0);
+    expect(revenueAt(100)).toBeLessThan(fair);
+  });
+
+  it("accepts prices below a cent per million tokens", () => {
+    const sim = apiLab();
+    // 10 cents per billion tokens is $0.0001 per million.
+    expect(send(sim, { type: "setApiPrice", priceCentsPerBillion: 10 }).some((e) => e.type === "commandRejected")).toBe(false);
+    expect(sim.state.lab.api.priceCentsPerBillion).toBe(10);
+  });
+});
+
+describe("API prices and market size", () => {
+  const CAPS = ["fluent_text", "instruction_following", "chat", "code", "tool_use", "long_context"];
+
+  it("prices frontier quality near $20 per million in 2020, falling 0.8x a year", () => {
+    const q2020 = frontierQuality(content, 2020, 0);
+    const q2023 = frontierQuality(content, 2023, 0);
+    expect(goingPrice(content, q2020, 2020, 0)).toBeCloseTo(2_000_000, -2);
+    expect(goingPrice(content, q2023, 2023, 0) / goingPrice(content, q2020, 2020, 0)).toBeCloseTo(0.512, 6);
+  });
+
+  it("prices a model 20 quality points behind the frontier at a tenth", () => {
+    const q = frontierQuality(content, 2023, 6);
+    expect(goingPrice(content, q - 20, 2023, 6) / goingPrice(content, q, 2023, 6)).toBeCloseTo(0.1, 9);
+  });
+
+  it("grows the market 6x a year until 2023, 2.5x until 2027, then holds", () => {
+    expect(apiMarketTokens(2021) / apiMarketTokens(2020)).toBeCloseTo(6, 9);
+    expect(apiMarketTokens(2023) / apiMarketTokens(2022)).toBeCloseTo(6, 9);
+    expect(apiMarketTokens(2025) / apiMarketTokens(2024)).toBeCloseTo(2.5, 9);
+    expect(apiMarketTokens(2030)).toBe(apiMarketTokens(2027));
+  });
+
+  it("earns less at 100x the going price even when capacity is short (first playtest)", () => {
+    // March 2030 in the first playtest: a quality-110 model, 445M tokens/s of
+    // capacity, a quality-115 rival at its own going price. The lab charged
+    // 10,000x the going rate and still sold out.
+    const year = 2030;
+    const month = 2;
+    const value = developerValue(content, CAPS);
+    const offer = (quality: number, priceFactor: number) => {
+      const going = goingPrice(content, quality, year, month);
+      return { quality, capabilityValue: value, priceCentsPerBillion: going * priceFactor, goingCentsPerBillion: going };
+    };
+    const revenueAt = (priceFactor: number) => {
+      const ours = offer(110, priceFactor);
+      const [share = 0] = marketShares([ours, offer(115, 1)]);
+      const served = Math.min(apiMarketTokens(year + month / 12) * share, 445e6);
+      return served * ours.priceCentsPerBillion;
+    };
+    expect(revenueAt(100)).toBeLessThan(revenueAt(1));
   });
 });
 
@@ -466,6 +540,14 @@ describe("funding and cash", () => {
     runUntil(trained, 2018, 3);
     expect(trained.state.lab.models).toHaveLength(1);
     expect(raised(trained)).toBeGreaterThan(raised(bare) * 3);
+  });
+
+  it("values even an absurd lab below the cap instead of overflowing", () => {
+    const lab = createLab();
+    lab.models.push({ id: 1, name: "Huge", params: 1e13, tokens: 1e15, data: [], techniques: [], quality: 400, capabilities: [], month: 2030 * 12, baseModelId: null });
+    lab.reputation = 1e6;
+    lab.finance.lastMonth.revenue = 4e15;
+    expect(valuation(content, lab, 2030, 0)).toBe(VALUATION_CAP_CENTS);
   });
 
   it("goes bankrupt when a month ends in debt", () => {

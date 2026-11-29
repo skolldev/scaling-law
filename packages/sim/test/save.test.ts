@@ -54,6 +54,14 @@ describe("save library", () => {
     expect(sim.state.rival).not.toBeNull();
   });
 
+  it("v2 saves from M1 keep their API price in cents per billion tokens", () => {
+    const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, "v2-m1.slsave"))));
+    // The fixture was saved at the M1 default of 2000 cents ($20) per million tokens.
+    expect(state.lab.api.priceCentsPerBillion).toBe(2_000_000);
+    expect(state.lab.api).not.toHaveProperty("priceCents");
+    expect(state.rival).not.toHaveProperty("priceCents");
+  });
+
   it.each(files)("%s loads and keeps running", (file) => {
     const state = loadGame(new Uint8Array(readFileSync(resolve(savesDir, file))));
     const sim = new Sim(state, content);

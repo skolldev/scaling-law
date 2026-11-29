@@ -99,8 +99,8 @@ export interface Model {
 export interface ApiState {
   /** Deployed model, or null when the API is offline. */
   modelId: number | null;
-  /** Price per million tokens, whole cents. */
-  priceCents: Cents;
+  /** Price in whole cents per billion tokens ($1 per million is 100,000). */
+  priceCentsPerBillion: Cents;
   /** Demand the API has won, tokens per second. Moves toward the market's offer. */
   users: number;
   /** Last tick's numbers, for the view. Tokens per second. */
@@ -161,8 +161,8 @@ export interface RivalState {
   model: RivalModel | null;
   modelsReleased: number;
   nextReleaseMonth: number;
-  /** Price per million tokens, whole cents. */
-  priceCents: Cents;
+  /** Price in whole cents per billion tokens. */
+  priceCentsPerBillion: Cents;
   /** Last tick's share of the API market, for the view. */
   share: number;
 }
@@ -181,7 +181,7 @@ export function createLab(): LabState {
     run: null,
     models: [],
     nextModelId: 1,
-    api: { modelId: null, priceCents: 2000, users: 0, demand: 0, capacity: 0, served: 0 },
+    api: { modelId: null, priceCentsPerBillion: 2_000_000, users: 0, demand: 0, capacity: 0, served: 0 },
     finance: {
       accruedCents: 0,
       month: emptyLedger(),

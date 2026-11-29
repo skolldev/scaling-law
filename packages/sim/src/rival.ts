@@ -1,11 +1,10 @@
 import type { Content, Rival } from "./content/schema.js";
-import { computeOptimal } from "./formulas.js";
 import type { SimEvent } from "./events.js";
 import { knownTechniques, type FieldState, type RivalState } from "./lab.js";
-import { apiReferencePrice } from "./market.js";
+import { goingPrice } from "./market.js";
 import type { Prng } from "./prng.js";
 import { rivalPublishes } from "./research.js";
-import { capabilitiesFor, frontierFlops, recipeQuality } from "./scaling.js";
+import { capabilitiesFor, frontierFlops, frontierQuality, frontierRecipe, recipeQuality } from "./scaling.js";
 
 /**
  * The prototype's one rival (milestone plan M1): a fictional lab from an
@@ -13,8 +12,6 @@ import { capabilitiesFor, frontierFlops, recipeQuality } from "./scaling.js";
  * ahead of the field clock and sells an API. Rates are placeholders.
  */
 
-/** Data a rival trains on, where it knows the technique each source needs. */
-export const RIVAL_DATA = ["web_crawl", "code", "books_papers", "human_labeled", "preference"];
 /** Monthly chance, per point of research weight, to find a technique due next year. */
 export const RIVAL_RESEARCH_PER_MONTH = 0.04;
 /** Months between releases: base, less this times the product weight. */
@@ -42,14 +39,17 @@ export function createRival(
     model: null,
     modelsReleased: 0,
     nextReleaseMonth: year * 12 + month + rng.int(2, 9),
-    priceCents: rivalPrice(archetype, year + month / 12),
+    priceCentsPerBillion: rivalPrice(content, archetype, frontierQuality(content, year, month), year, month),
     share: 0,
   };
 }
 
-/** Product-minded rivals undercut the going price; purists charge more. */
-export function rivalPrice(archetype: Rival, year: number): number {
-  return Math.max(1, Math.round(apiReferencePrice(year) * (1.3 - 0.6 * archetype.weights.product)));
+/**
+ * Cents per billion tokens for a model of this quality. Product-minded rivals
+ * undercut the going price; purists charge more.
+ */
+export function rivalPrice(content: Content, archetype: Rival, quality: number, year: number, month: number): number {
+  return Math.max(1, Math.round(goingPrice(content, quality, year, month) * (1.3 - 0.6 * archetype.weights.product)));
 }
 
 export function rivalKnows(field: FieldState, rival: RivalState): string[] {
@@ -80,18 +80,16 @@ export function rivalMonth(
   }
 
   const now = year * 12 + month;
-  rival.priceCents = rivalPrice(archetype, year + month / 12);
+  const priceFor = (quality: number) => rivalPrice(content, archetype, quality, year, month);
+  rival.priceCentsPerBillion = priceFor(rival.model?.quality ?? frontierQuality(content, year, month));
   if (now < rival.nextReleaseMonth) return;
 
   const flops = frontierFlops(content, year, month) * (0.5 + 0.5 * archetype.weights.compute);
-  const { params, tokens } = computeOptimal(flops);
-  const techniques = rivalKnows(field, rival);
-  const data = RIVAL_DATA.filter((id) => {
-    const source = content.dataSources.find((d) => d.id === id);
-    return source && (!source.unlock_technique || techniques.includes(source.unlock_technique));
-  });
-  const quality = recipeQuality(content, { params, tokens, techniques, data });
+  const recipe = frontierRecipe(content, flops, rivalKnows(field, rival));
+  const { params, techniques, data } = recipe;
+  const quality = recipeQuality(content, recipe);
   const capabilities = capabilitiesFor(content, { quality, techniques, data });
+  rival.priceCentsPerBillion = priceFor(quality);
   rival.modelsReleased++;
   rival.model = { name: `${rival.name.split(" ")[0]} ${rival.modelsReleased}`, quality, capabilities, params, month: now };
   const gap = RIVAL_RELEASE_MONTHS.base - RIVAL_RELEASE_MONTHS.productDiscount * archetype.weights.product;

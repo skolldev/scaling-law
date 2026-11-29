@@ -6,6 +6,7 @@ import { SimClient } from "../sim/SimClient.js";
 import { content } from "./content.js";
 import { describeEvent, type Tone } from "./describe.js";
 import { money, MONTHS } from "./format.js";
+import { PanelGuard } from "./PanelGuard.js";
 import {
   ApiPanel,
   ComputePanel,
@@ -164,22 +165,40 @@ export function Prototype() {
 
       <main className="grid">
         <div className="col">
-          <StaffPanel frame={frame} send={send} />
-          <ResearchPanel frame={frame} send={send} />
-          <ComputePanel frame={frame} send={send} />
+          <PanelGuard name="People">
+            <StaffPanel frame={frame} send={send} />
+          </PanelGuard>
+          <PanelGuard name="Research">
+            <ResearchPanel frame={frame} send={send} />
+          </PanelGuard>
+          <PanelGuard name="Compute">
+            <ComputePanel frame={frame} send={send} />
+          </PanelGuard>
         </div>
         <div className="col wide">
-          <RunPanel frame={frame} send={send} />
+          <PanelGuard name="Training">
+            <RunPanel frame={frame} send={send} />
+          </PanelGuard>
           {/* Kept mounted while a run trains so the last plan is still there afterwards. */}
           <div hidden={frame.lab.run !== null}>
-            <PlannerPanel frame={frame} send={send} />
+            <PanelGuard name="Plan a training run">
+              <PlannerPanel frame={frame} send={send} />
+            </PanelGuard>
           </div>
-          <ModelsPanel frame={frame} send={send} />
+          <PanelGuard name="Models">
+            <ModelsPanel frame={frame} send={send} />
+          </PanelGuard>
         </div>
         <div className="col">
-          <ApiPanel frame={frame} send={send} />
-          <MarketPanel frame={frame} send={send} />
-          <FinancePanel frame={frame} send={send} />
+          <PanelGuard name="API">
+            <ApiPanel frame={frame} send={send} />
+          </PanelGuard>
+          <PanelGuard name="Rival">
+            <MarketPanel frame={frame} send={send} />
+          </PanelGuard>
+          <PanelGuard name="Money">
+            <FinancePanel frame={frame} send={send} />
+          </PanelGuard>
           <Panel title="What happened" className="log">
             <ol aria-live="polite">
               {log.map((l) => (

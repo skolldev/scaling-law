@@ -1,0 +1,181 @@
+# Prototype round 2
+
+The plan for a second pass on the M1 prototype, before outside playtests. It follows the first internal play-through of the deployed prototype (commit `0201aa2`). Part of [M1](milestone-plan.md#m1--prototype).
+
+*Draft 1 · 29 Nov 2026 · numbers marked placeholder are balance proposals for the historical bot to check*
+
+## Contents
+
+1. [What the first play-through showed](#1-what-the-first-play-through-showed)
+2. [Goal of this round](#2-goal-of-this-round)
+3. [Changes](#3-changes)
+4. [Out of scope](#4-out-of-scope)
+5. [Order of work](#5-order-of-work)
+6. [Tests and checks](#6-tests-and-checks)
+7. [Exit criteria](#7-exit-criteria)
+8. [Open questions](#8-open-questions)
+
+---
+
+## 1. What the first play-through showed
+
+The tester played from 2017 to 2030. The training loop was not fun yet. Most of the problems come from one thing: the game asks the player to decide without showing what each choice buys, and gives no reason to want anything.
+
+| Finding | Cause in the build |
+|---|---|
+| "I had no idea what research does." | A technique's effect is only in a hover tooltip. Every technique goes public on its field year anyway, so research buys a few months, and nothing shows what those months are worth. |
+| "How many tokens or parameters?" | The planner is two log sliders of raw numbers. Before *Scaling laws* it shows almost nothing. |
+| "I never once post-trained." | Post-training sits in a "Kind" dropdown. It is also pointless: a pretraining run with human-labeled and preference data in the mix gets Chat on its own. |
+| "What's the win condition?" | There is none. The prototype has no goals and never ends. |
+| "Why train before the API exists?" | Before 2020 a model only raises the valuation for the one funding round. |
+| A 1T model cannot be served | Serving costs 2 × N FLOPs per token, so a 1T model gets about 60 tokens/s per Gen 6 chip. Nothing in the planner says so. |
+| $10 per million tokens against a going rate of $0.001 still earned $4.5B a month | The API market grows 6× a year forever (8 trillion tokens/s by 2030), so a 0.002% share overloads any cluster. One going price for all models deflates 0.4× a year forever. Prices are whole cents per million, so the rival cannot go below $0.01. |
+| The page crashed with `MoneyError` | The valuation passed $90 trillion, the most money values can hold. It grows 10× every 30 quality points with no limit, plus 180× monthly revenue. The Money panel computes it on every render, so the overflow check took down the page. |
+
+## 2. Goal of this round
+
+Make the decisions readable and give them a reason, then test again. The core question stays the same as M1: *is planning and running a training run fun on its own?* A loop that is hard to read is cheaper to fix than a loop that is not fun, so we fix readability before judging the loop.
+
+Target length is unchanged: 2017 to the end of 2023 in about 45 minutes at 1×.
+
+## 3. Changes
+
+### 3.1 Goals: investor milestones
+
+The single funding round becomes a chain of rounds. Each round is offered when the lab reaches a milestone, so the chain also teaches the systems in order. Matches the GDD's investor milestones (section 14).
+
+| Round | Milestone | Teaches |
+|---|---|---|
+| Seed | Game start: $5M | |
+| Series A | Train a model with Fluent text | Planning and running a run |
+| Series B | Serve it on the API and earn $1M in one month | Serving, the train-vs-serve split, pricing |
+| Series C | Release a chat model | Post-training |
+| Series D | Ship a model that beats the rival's latest | The race |
+
+- Hitting a milestone before its target date gives the full round. Later gives a smaller round. Dates follow the history: Series A by mid-2019, Series B by end of 2020, Series C by end of 2022, Series D by end of 2023. Amounts and dates are placeholders.
+- Each round sells equity. The valuation sets how much.
+- A **Goals panel** shows the current milestone, its target date and the reward. When a milestone is reached, a short note says what the next one needs.
+
+**End of the game.** The game ends in December 2023 with a summary screen:
+- **Headline score:** the value of the player's stake (valuation × share the player still owns), so raising money early has a cost.
+- Best model against the rival's best, API revenue and share, milestones hit and when.
+- A **Copy for playtest notes** button that also copies time spent paused and at each speed (the session tracker offered earlier).
+
+A **Keep playing** button continues as a sandbox to December 2027, then the game stops. The economy changes in 3.5 must hold up to 2027.
+
+### 3.2 Post-training becomes its own step
+
+Matches GDD section 09: a chat model is a base model plus instruction tuning and preference training.
+
+- **Pretraining** uses only pretraining techniques and pretraining data. Base models can get Fluent text, Code and Long context.
+- **Post-training** on a base model adds the post-training techniques and data. Only post-trained models can get Instruction following, Chat, Tool use, Reasoning and Computer use.
+- Content: data sources gain a `stage` field (`pretraining` or `post_training`). Human-labeled and preference data are post-training only. Techniques already have `field = "post_training"`. The rule lives in the schema and the scaling code, not in the UI.
+- **A second run slot for post-training.** A post-training run can run alongside a pretraining run on a small share of the training compute, so the player can ship small upgrades during a long base run. Placeholder: post-training may use up to 10% of the training share.
+- **Model cards** get a **Post-train** button that says what it adds before you click: "Adds Instruction following and Chat. About 3 weeks. $1.2M of data." When it can't add anything yet, it says why: "Needs Instruction tuning (public in 2022, or research it)."
+- When a new post-training technique goes public or is researched, a note names the models it would improve: "Function calling could give Atlas 3 Tool use. Post-train it again."
+
+The intended rhythm: one big, risky base run a year and cheap post-training runs between them.
+
+### 3.3 The planner starts from outcomes
+
+- The player first chooses a **budget**: how many months of the cluster's training share to use (1 to 12). This sets the FLOPs. The planner then offers three **recipes**:
+
+| Recipe | Shape | Trade-off |
+|---|---|---|
+| **Best quality** | The best split of parameters and tokens the lab knows | Biggest model for the budget, so dearest to serve |
+| **Cheap to serve** | A quarter of the parameters, four times the tokens | A few quality points less, a quarter of the serving cost |
+| **Quick test** | A quarter of the budget, best split | Done sooner, lower quality |
+
+- Each recipe card shows: quality (a range before *Scaling laws*), capabilities it should reach, months, data cost, and **serving**: tokens/s per chip and how many chips today's API demand would need.
+- **Custom** opens the current sliders.
+- Knowledge changes how good the advice is, not whether there is advice. Before *Compute-optimal scaling*, "Best quality" uses the old rule of thumb of about 2 tokens per parameter (a pre-2022 habit) and is labeled "Rule of thumb". After it, the planner uses 20 tokens per parameter and the card shows how much quality the switch gained. This makes the research's value visible.
+- Before *Scaling laws*, quality shows as a range of ±8 (the current `VAGUE_MARGIN`) and the loss curve stays hidden.
+
+### 3.4 Research shows its payoff
+
+Each technique in the Research panel gets payoff tags in the player's terms, computed from the sim, not written by hand:
+
+- **Quality:** "+6 on your next run". This comes from the planner's current plan, with and without the technique.
+- **Capabilities:** "Unlocks Chat (with Chat assistant)".
+- **Products and data:** "Opens the API", "Unlocks preference data".
+- **Planner:** "Shows the quality curve", "Suggests the best size".
+- **Time:** "Public in Jan 2022. Researching now gets it about 9 months early."
+
+The planner shows the same thing from the other side: "Researching Compute-optimal scaling would add about 6 quality to this plan."
+
+When research finishes, the note says what changed: "Few-shot prompting done. You can open the API now, 14 months before anyone else."
+
+### 3.5 API economy
+
+- **The going price depends on quality.** Frontier quality has a price that falls slowly. Each step behind the frontier is much cheaper. That matches how real prices fall fast for a fixed level of skill but slowly at the top.
+  - *Frontier quality* for a month is the quality of a compute-optimal model at that month's frontier compute with the techniques public then. `rival.ts` already does this calculation, so it moves into one shared function.
+  - Placeholder: frontier price $20 per million tokens in 2020, ×0.8 a year. Ten times cheaper for every 20 points behind the frontier.
+- **Appeal compares each model's price with its own going price.** Charging 10× the going price cuts appeal about 30× (elasticity 1.5, unchanged).
+- **Market growth slows.** Placeholder: ×6 a year to 2023, ×2.5 a year to 2027, then flat (the historical compute curve ends in 2027).
+- *Done in step 1: see [ADR 0011](adr/0011-api-market.md).*
+- **Finer prices.** Prices go down to $0.0001 per million tokens. This changes the stored price unit, so `SAVE_VERSION` goes up with a migration.
+- **Valuation** compares the best model with frontier quality instead of using absolute quality, plus a revenue multiple. It is capped well below the money limit (placeholder: $10 trillion).
+- **Crash guard.** Each prototype panel sits in an error boundary, so one failing panel shows an error box instead of a blank page.
+
+### 3.6 After every run: a short report
+
+To help players say why a run went well or badly (an M1 exit criterion), a finished run shows a report:
+- Quality, and what limited it most: too few tokens, too few parameters, weak data or missing techniques.
+- Incidents and what each cost in time or quality.
+- Capabilities gained, and the nearest capability missed with what it lacked: "Chat: needs post-training."
+
+## 4. Out of scope
+
+- Contracts and classic NLP products. The milestone chain replaces them as the early-game purpose for now. Revisit if 2017–2019 still feels empty.
+- Distillation and inference techniques. "Cheap to serve" covers the serving trade-off for this round.
+- More rivals, a chat app product, map and building work. Those stay in M2.
+
+## 5. Order of work
+
+Each step ends playable, so the internal tester can try it before the next one.
+
+1. **Economy and crash guard (3.5).** Fixes the exploit and the crash. Save version bump.
+2. **Post-training step (3.2).** Schema change, second run slot, model card actions. Save version bump if not folded into step 1.
+3. **Goals and end screen (3.1).** Milestone chain, Goals panel, summary, copy button with the session timer.
+4. **Planner recipes (3.3).**
+5. **Research payoff tags and run report (3.4, 3.6).**
+6. **Internal replay**, then outside playtests.
+
+Estimate: about 3 weeks, inside the 4-week repeat the M1 exit criteria allow.
+
+Docs to update along the way:
+- An ADR for the quality-based going price and market model.
+- An ADR for the pretraining/post-training split.
+- Glossary entries: Investor milestone, Recipe, Post-training run, Frontier quality, and a revised Going price.
+
+## 6. Tests and checks
+
+All in `packages/sim` unless noted.
+
+- **Pricing:** a model priced at 100× its going price earns less in a month than the same model priced at its going price.
+- **Market size:** a lab with the bot's cluster in 2027 earns less than a fixed ceiling, and valuation stays below its cap.
+- **Post-training:** a pretraining run with every technique and all data does not get Chat. Post-training that base does.
+- **Second run slot:** a post-training run finishes while a pretraining run continues, and the two together never use more than the training share.
+- **Milestones:** each is offered once, the full round before its date and the smaller one after.
+- **Planner:** "Best quality" gains quality once *Compute-optimal scaling* is known. "Cheap to serve" has a quarter of the serving cost.
+- **Research payoff:** the quality tag matches the planner's preview with and without the technique.
+- **Saves:** every fixture in `test/saves/` still loads. Add a new fixture at the end of the round.
+- **Historical bot** (`tools`): still unlocks code in 2021 ± 1 and chat in 2022 ± 1. It now raises funding through milestones instead of granting itself cash, and reports which milestones it hit and when.
+- **e2e:** the smoke test adds a post-training run and checks the Goals panel.
+- `pnpm check`, `pnpm determinism` and `pnpm e2e` pass.
+
+## 7. Exit criteria
+
+Before outside playtests, the internal tester replays 2017–2023 and:
+- post-trains at least once without being told to,
+- can say why they queued their first three research items,
+- picks a recipe other than the default at least once,
+- finishes with a score and can say what they would do differently.
+
+Then the outside playtests use the M1 exit criteria unchanged.
+
+## 8. Open questions
+
+- **Start year.** Stay in 2017 with Series A as the early goal, or start in 2019 so the API is closer? This plan keeps 2017. If the first two years still feel empty in the replay, move the start.
+- **Score.** Is the value of the player's stake the right headline, or should beating the rival count for more?
+- **Post-training slot size.** Is 10% of the training share enough to feel useful without making base runs drag?

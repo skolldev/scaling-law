@@ -7,15 +7,28 @@ const dollarsFmt = new Intl.NumberFormat("en-US", { style: "currency", currency:
 export function money(cents: number): string {
   const d = cents / 100 || 0; // no "-$0"
   const abs = Math.abs(d);
+  if (abs >= 1e12) return `${d < 0 ? "-" : ""}$${(abs / 1e12).toFixed(2)}T`;
   if (abs >= 1e9) return `${d < 0 ? "-" : ""}$${(abs / 1e9).toFixed(2)}B`;
   if (abs >= 1e6) return `${d < 0 ? "-" : ""}$${(abs / 1e6).toFixed(1)}M`;
   return dollarsFmt.format(d);
 }
 
-/** Price per million tokens, cents in. */
-export function pricePerM(cents: number): string {
-  const d = cents / 100;
-  return `$${d >= 10 ? d.toFixed(0) : d >= 1 ? d.toFixed(2) : d.toFixed(3)}`;
+/** Cents per billion tokens to dollars per million tokens. */
+export function dollarsPerMillion(centsPerBillion: number): number {
+  return centsPerBillion / 100_000;
+}
+
+/** Dollars per million tokens to whole cents per billion, at least 1. */
+export function centsPerBillion(dollarsPerMillion: number): number {
+  return Math.max(1, Math.round(dollarsPerMillion * 100_000));
+}
+
+/** Price per million tokens for display, cents per billion tokens in. */
+export function pricePerM(centsPerBillionTokens: number): string {
+  const d = dollarsPerMillion(centsPerBillionTokens);
+  if (d >= 10) return `$${d.toFixed(0)}`;
+  if (d >= 1) return `$${d.toFixed(2)}`;
+  return `$${d.toPrecision(2)}`;
 }
 
 /** 3e9 -> "3.0B". For parameters, tokens and tokens per second. */

@@ -1,6 +1,6 @@
 import type { Content, FrontierPoint } from "./content/schema.js";
 import { exp, log, sqrt } from "./dmath.js";
-import { CHINCHILLA, qualityScore, scalingLoss } from "./formulas.js";
+import { CHINCHILLA, computeOptimal, qualityScore, scalingLoss } from "./formulas.js";
 
 /**
  * From a run's recipe to model quality (GDD section 9). The recipe is what the
@@ -154,4 +154,27 @@ export function frontierFlops(content: Content, year: number, month: number): nu
     return exp(log(a.training_flops) + f * (log(b.training_flops) - log(a.training_flops)));
   }
   return last.training_flops;
+}
+
+/** Data a frontier lab trains on, where it knows the technique each source needs. */
+export const FRONTIER_DATA = ["web_crawl", "code", "books_papers", "human_labeled", "preference"];
+
+/** A compute-optimal recipe for `flops` with the given techniques and the frontier data mix. */
+export function frontierRecipe(content: Content, flops: number, techniques: readonly string[]): Recipe {
+  const { params, tokens } = computeOptimal(flops);
+  const data = FRONTIER_DATA.filter((id) => {
+    const source = content.dataSources.find((d) => d.id === id);
+    return source !== undefined && (!source.unlock_technique || techniques.includes(source.unlock_technique));
+  });
+  return { params, tokens, techniques: [...techniques], data };
+}
+
+/**
+ * Frontier quality: the quality of a compute-optimal model trained on the
+ * month's frontier compute with every technique public on the field clock.
+ * Prices and valuations compare models with it.
+ */
+export function frontierQuality(content: Content, year: number, month: number): number {
+  const techniques = content.techniques.filter((t) => t.field_year <= year).map((t) => t.id);
+  return recipeQuality(content, frontierRecipe(content, frontierFlops(content, year, month), techniques));
 }

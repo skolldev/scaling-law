@@ -181,6 +181,10 @@ My starting bet is option 1 plus option 2. The decision is recorded as an ADR.
 - Playtesters can explain why a run went badly after it happened.
 - **Stop or change if not met:** if the run loop is not interesting without the building game around it, rework it (more decisions during the run, fewer before) and repeat a 4-week prototype before M2. Do not start art production on an unproven core loop.
 
+### Round 2
+
+The first internal play-through found the loop hard to read and without goals. [Prototype round 2](prototype-round-2.md) plans the fixes: investor milestones and an end screen, post-training as its own step, outcome-first run recipes, visible research payoff, and a quality-based API economy. Outside playtests wait for it.
+
 ---
 
 ## M2 — Vertical slice

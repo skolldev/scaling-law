@@ -4,6 +4,7 @@ import type { SimEvent } from "./events.js";
 import { pow } from "./dmath.js";
 import { emptyLedger, type LabState, type MonthLedger } from "./lab.js";
 import { addCents, dollars, subCents, type Cents } from "./money.js";
+import { frontierQuality } from "./scaling.js";
 import type { SimState } from "./sim.js";
 
 /**
@@ -24,8 +25,22 @@ export function accrueRevenue(lab: LabState, cents: number): void {
 
 /** The prototype's one funding round sells this share of the lab. */
 export const FUNDING_EQUITY = 0.2;
-/** Valuation in dollars: base, times 10 for every `qualityPerTenfold` points of the best model. Placeholders. */
-export const VALUATION = { base: 5_000_000, qualityPerTenfold: 30, reputationPerDoubling: 50, revenueMultiple: 15 };
+/**
+ * Valuation inputs, dollars. Placeholders. A lab at the frontier is worth
+ * `base` times 10 for every `qualityPerTenfold` points of frontier quality,
+ * so it grows with the field. Each `leadPointsPerDoubling` points ahead of
+ * the frontier doubles that (up to `maxLead` points); each behind halves it.
+ */
+export const VALUATION = {
+  base: 5_000_000,
+  qualityPerTenfold: 30,
+  leadPointsPerDoubling: 10,
+  maxLead: 30,
+  reputationPerDoubling: 50,
+  revenueMultiple: 15,
+};
+/** No lab is valued above $10 trillion, well inside what money values can hold. */
+export const VALUATION_CAP_CENTS: Cents = 1e15;
 
 export function bestQuality(lab: LabState): number {
   let best = 0;
@@ -34,14 +49,21 @@ export function bestQuality(lab: LabState): number {
 }
 
 /**
- * What investors think the lab is worth: its best model, its reputation and
- * a multiple of annual revenue (from last month's).
+ * What investors think the lab is worth in a calendar month: its best model
+ * against frontier quality, its reputation and a multiple of annual revenue
+ * (from last month's). Capped at VALUATION_CAP_CENTS.
  */
-export function valuation(lab: LabState): Cents {
+export function valuation(content: Content, lab: LabState, year: number, month: number): Cents {
   const v = VALUATION;
-  const fromModels = v.base * pow(10, bestQuality(lab) / v.qualityPerTenfold) * (1 + lab.reputation / v.reputationPerDoubling);
+  const frontier = frontierQuality(content, year, month);
+  const lead = Math.min(v.maxLead, bestQuality(lab) - frontier);
+  const fromModels =
+    v.base *
+    pow(10, frontier / v.qualityPerTenfold) *
+    pow(2, lead / v.leadPointsPerDoubling) *
+    (1 + lab.reputation / v.reputationPerDoubling);
   const fromRevenue = v.revenueMultiple * 12 * (lab.finance.lastMonth.revenue / 100);
-  return dollars(fromModels + fromRevenue);
+  return dollars(Math.min(VALUATION_CAP_CENTS / 100, fromModels + fromRevenue));
 }
 
 /** Net change in cash from the monthly items of a ledger. Negative is burn. */

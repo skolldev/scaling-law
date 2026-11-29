@@ -1,6 +1,9 @@
 import type { RunSpec } from "./lab.js";
 import { isRole, type Role } from "./roles.js";
 
+/** Highest API price a command may set: $10,000 per million tokens. */
+export const MAX_API_PRICE_CENTS_PER_BILLION = 1e12;
+
 /**
  * Commands are the only way to change sim state from outside. The UI, bots,
  * tests, replays and (later) multiplayer all send the same commands. Each is
@@ -23,7 +26,7 @@ export type Command =
   | { type: "rollbackRun" }
   | { type: "extendRun"; tokens: number }
   | { type: "deployModel"; modelId: number | null }
-  | { type: "setApiPrice"; priceCents: number }
+  | { type: "setApiPrice"; priceCentsPerBillion: number }
   | { type: "raiseFunding" };
 
 export type CommandType = Command["type"];
@@ -76,9 +79,11 @@ export function validateCommand(value: unknown): string | null {
     case "deployModel":
       return c.modelId === null || Number.isSafeInteger(c.modelId) ? null : "modelId must be an integer or null";
     case "setApiPrice":
-      return Number.isSafeInteger(c.priceCents) && (c.priceCents as number) > 0 && (c.priceCents as number) <= 1e9
+      return Number.isSafeInteger(c.priceCentsPerBillion) &&
+        (c.priceCentsPerBillion as number) > 0 &&
+        (c.priceCentsPerBillion as number) <= MAX_API_PRICE_CENTS_PER_BILLION
         ? null
-        : "priceCents must be a positive whole number of cents";
+        : "priceCentsPerBillion must be a positive whole number of cents, at most $10,000 per million tokens";
     default:
       return `unknown command type ${String(c.type)}`;
   }

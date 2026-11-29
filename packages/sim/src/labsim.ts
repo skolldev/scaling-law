@@ -20,10 +20,11 @@ import {
   API_REQUIRED_CAPABILITY,
   API_UNLOCK_TECHNIQUE,
   apiMarketTokens,
-  apiReferencePrice,
   developerValue,
+  goingPrice,
   marketShares,
   servingCapacity,
+  TOKENS_PER_PRICE_UNIT,
   updateApiUsers,
   type Offer,
 } from "./market.js";
@@ -186,11 +187,11 @@ export function applyLabCommand(ctx: LabContext, command: LabCommand): string | 
       return null;
     }
     case "setApiPrice":
-      lab.api.priceCents = command.priceCents;
+      lab.api.priceCentsPerBillion = command.priceCentsPerBillion;
       return null;
     case "raiseFunding": {
       if (lab.finance.fundingRaised) return "the lab has already raised its round";
-      const worth = valuation(lab);
+      const worth = valuation(content, lab, s.clock.year, s.clock.month);
       const cents = mulCents(worth, FUNDING_EQUITY);
       s.cash = addCents(s.cash, cents);
       lab.finance.fundingRaised = true;
@@ -239,7 +240,8 @@ export function rivalOffer(ctx: LabContext): Offer | null {
   return {
     quality: rival.model.quality,
     capabilityValue: developerValue(content, rival.model.capabilities),
-    priceCents: rival.priceCents,
+    priceCentsPerBillion: rival.priceCentsPerBillion,
+    goingCentsPerBillion: goingPrice(content, rival.model.quality, s.clock.year, s.clock.month),
   };
 }
 
@@ -249,12 +251,17 @@ function marketTick(ctx: LabContext, peakFlops: number, tpm: number): void {
   const year = currentMonth(ctx) / 12;
   const model = api.modelId === null ? undefined : s.lab.models.find((m) => m.id === api.modelId);
   const ours: Offer | null = model
-    ? { quality: model.quality, capabilityValue: developerValue(content, model.capabilities), priceCents: api.priceCents }
+    ? {
+        quality: model.quality,
+        capabilityValue: developerValue(content, model.capabilities),
+        priceCentsPerBillion: api.priceCentsPerBillion,
+        goingCentsPerBillion: goingPrice(content, model.quality, s.clock.year, s.clock.month),
+      }
     : null;
-  const [labShare = 0, rivalShare = 0] = marketShares([ours, rivalOffer(ctx)], apiReferencePrice(year));
+  const [labShare = 0, rivalShare = 0] = marketShares([ours, rivalOffer(ctx)]);
   if (s.rival) s.rival.share = rivalShare;
   const demand = apiMarketTokens(year) * labShare;
   const capacity = model ? servingCapacity(peakFlops * (1 - s.lab.cluster.trainShare), model.params) : 0;
   const served = updateApiUsers(api, demand, capacity, tpm);
-  accrueRevenue(s.lab, (served * (SECONDS_PER_MONTH / tpm) * api.priceCents) / 1e6);
+  accrueRevenue(s.lab, (served * (SECONDS_PER_MONTH / tpm) * api.priceCentsPerBillion) / TOKENS_PER_PRICE_UNIT);
 }

@@ -17,7 +17,7 @@ import type { SimState } from "./sim.js";
  * When the state shape changes: bump SAVE_VERSION and add a migration from the
  * previous version. Every save in packages/sim/test/saves must still load.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const MAGIC = [0x53, 0x4c, 0x41, 0x57]; // "SLAW"
 const HEADER_BYTES = 8;
 
@@ -61,6 +61,23 @@ export const migrations: Record<number, (state: RawState) => RawState> = {
     },
     rival: null,
   }),
+  // v3 (prototype round 2): API prices move from cents per million tokens to
+  // cents per billion, so they can go below a cent per million.
+  2: (s) => {
+    const lab = s.lab as RawState;
+    const { priceCents, ...api } = lab.api as RawState;
+    const rival = s.rival as RawState | null;
+    let newRival: RawState | null = null;
+    if (rival) {
+      const { priceCents: rivalCents, ...rest } = rival;
+      newRival = { ...rest, priceCentsPerBillion: (rivalCents as number) * 1000 };
+    }
+    return {
+      ...s,
+      lab: { ...lab, api: { ...api, priceCentsPerBillion: (priceCents as number) * 1000 } },
+      rival: newRival,
+    };
+  },
 };
 
 export function saveGame(state: SimState): Uint8Array {
